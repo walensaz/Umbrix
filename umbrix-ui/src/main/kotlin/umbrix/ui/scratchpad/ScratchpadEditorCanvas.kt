@@ -135,12 +135,13 @@ fun ScratchpadEditorCanvas(
     val activeMatchCase = if (tab != null && tab.searchQuery.isNotBlank()) tab.isSearchMatchCase else inCanvasMatchCase
     val activeWholeWord = if (tab != null && tab.searchQuery.isNotBlank()) tab.isSearchWholeWord else inCanvasWholeWord
     val activeRegex = if (tab != null && tab.searchQuery.isNotBlank()) tab.isSearchRegex else inCanvasRegex
+    val activeQueryMode = if (tab != null && tab.searchQuery.isNotBlank()) tab.isSearchQueryMode else false
 
-    val matchIntervals = remember(contentText, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex) {
+    val matchIntervals = remember(contentText, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex, activeQueryMode) {
         if (activeSearchQuery.isBlank()) {
             emptyList()
         } else {
-            val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex)
+            val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex, isQueryMode = activeQueryMode)
             findNeedleIntervals(
                 rawText = contentText,
                 needles = needles,
@@ -558,11 +559,11 @@ fun ScratchpadEditorCanvas(
                     val filteredLinesText = remember(filteredLineIndices, allContentLines) {
                         filteredLineIndices.map { allContentLines[it] }.joinToString("\n")
                     }
-                    val filteredAnnotatedString = remember(filteredLinesText, colors, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex) {
+                    val filteredAnnotatedString = remember(filteredLinesText, colors, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex, activeQueryMode) {
                         buildAnnotatedString {
                             append(filteredLinesText)
                             highlightLogLevels(filteredLinesText, colors)
-                            val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex)
+                            val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex, isQueryMode = activeQueryMode)
                             val intervals = findNeedleIntervals(
                                 rawText = filteredLinesText,
                                 needles = needles,

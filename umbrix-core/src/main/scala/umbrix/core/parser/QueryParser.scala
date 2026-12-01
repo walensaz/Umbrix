@@ -311,12 +311,16 @@ object QueryParser {
         var parseError: Option[QueryParseError] = None
 
         while (hasNext && isOrOperator(peek) && parseError.isEmpty) {
-          advance() // consume OR
-          parseAnd() match {
-            case Right(rightExpression) =>
-              leftExpression = QueryAst.Or(leftExpression, rightExpression)
-            case Left(err) =>
-              parseError = Some(err)
+          val orToken: QueryToken = advance() // consume OR
+          if (!hasNext) {
+            parseError = Some(QueryParseError("Dangling OR operator", orToken.offset))
+          } else {
+            parseAnd() match {
+              case Right(rightExpression) =>
+                leftExpression = QueryAst.Or(leftExpression, rightExpression)
+              case Left(err) =>
+                parseError = Some(err)
+            }
           }
         }
 
@@ -333,6 +337,7 @@ object QueryParser {
         var parseError: Option[QueryParseError] = None
 
         while (hasNext && isAndCandidate(peek) && parseError.isEmpty) {
+          val operatorOffset: Int = peek.offset
           if (isAndOperator(peek)) {
             advance() // consume explicit AND
           }
@@ -345,7 +350,8 @@ object QueryParser {
                 parseError = Some(err)
             }
           } else {
-            parseError = Some(QueryParseError("Dangling AND operator", peek.offset))
+            val errorOffset: Int = if (hasNext) peek.offset else operatorOffset
+            parseError = Some(QueryParseError("Dangling AND operator", errorOffset))
           }
         }
 

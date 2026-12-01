@@ -603,64 +603,81 @@ class MainScreenTabCoordinator(
 
     fun copySelectionOrLineToClipboard(): Boolean {
         val tab = currentTab() ?: return false
-        val session = tab.session ?: return false
-        if (tab.selectionState.hasSelection()) {
-            try {
-                val filteredView = if (tab.isFilteredView && tab.searchResult != null) {
-                    session.createFilteredView(tab.searchResult!!.matchingLines())
-                } else null
-                val temporalStart = if (filteredView == null && tab.isTemporalFocusActive) tab.temporalFocusStartLine else 0L
-                val virtualLineCount = ViewportCoordinateMapper.virtualLineCount(
-                    session = session,
-                    filteredView = filteredView,
-                    isTemporalFocusActive = tab.isTemporalFocusActive,
-                    temporalStartLine = temporalStart,
-                    temporalEndLine = tab.temporalFocusEndLine
-                )
-                val isTemporalMode = filteredView == null && tab.isTemporalFocusActive
-                val selectedText = tab.selectionState.extractSelectedText(virtualLineCount, { virtualRow ->
-                    val physicalLine = ViewportCoordinateMapper.resolvePhysicalLine(
-                        virtualRow = VirtualRowIndex(virtualRow),
-                        totalLinesCount = virtualLineCount,
-                        isFilteredMode = filteredView != null,
-                        filteredView = filteredView,
-                        isTemporalMode = isTemporalMode,
-                        temporalStartLine = temporalStart
-                    ).value
-                    session.getLineText(physicalLine, ViewportState.MAX_SHAPED_CHARS)
-                })
-                if (selectedText.isNotEmpty()) {
-                    val selection = StringSelection(selectedText)
-                    Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
-                    setStatusMessage("Copied ${formatNumberWithCommas(selectedText.length.toLong())} characters to clipboard.")
-                    ToastManager.success("Copied ${formatNumberWithCommas(selectedText.length.toLong())} characters to clipboard.")
-                }
-            } catch (e: SelectionTooLargeException) {
-                setStatusMessage("Selection too large to copy (limit: 1 MiB or 8,192 rows).")
-                ToastManager.warn("Selection too large to copy (limit: 1 MiB or 8,192 rows).")
-            } catch (e: Exception) {
-                setStatusMessage("Could not copy the selected log text.")
-                ToastManager.error("Could not copy the selected log text.")
-            }
-            return true
-        } else {
-            val selectedLine = tab.selectedLineIndex
-            if (selectedLine != null && selectedLine >= 0L) {
-                val lineText = try {
-                    session.getLineText(selectedLine, ViewportState.MAX_SHAPED_CHARS)
-                } catch (e: Exception) { "" }
+        return copyTabSelectionOrLineToClipboard(tab, onStatusMessage = setStatusMessage)
+    }
 
-                if (lineText.isNotEmpty()) {
-                    try {
-                        val selection = StringSelection(lineText)
+    companion object {
+        /**
+         * Copies the active text selection or selected log line from [tab] to the system clipboard.
+         * Shared between explicit menu/palette actions and focused log viewport `Ctrl/Cmd+C` handling.
+         */
+        fun copyTabSelectionOrLineToClipboard(
+            tab: WorkspaceTab,
+            onStatusMessage: ((String) -> Unit)? = null
+        ): Boolean {
+            val session = tab.session ?: return false
+            if (tab.selectionState.hasSelection()) {
+                try {
+                    val filteredView = if (tab.isFilteredView && tab.searchResult != null) {
+                        session.createFilteredView(tab.searchResult!!.matchingLines())
+                    } else null
+                    val temporalStart = if (filteredView == null && tab.isTemporalFocusActive) tab.temporalFocusStartLine else 0L
+                    val virtualLineCount = ViewportCoordinateMapper.virtualLineCount(
+                        session = session,
+                        filteredView = filteredView,
+                        isTemporalFocusActive = tab.isTemporalFocusActive,
+                        temporalStartLine = temporalStart,
+                        temporalEndLine = tab.temporalFocusEndLine
+                    )
+                    val isTemporalMode = filteredView == null && tab.isTemporalFocusActive
+                    val selectedText = tab.selectionState.extractSelectedText(virtualLineCount, { virtualRow ->
+                        val physicalLine = ViewportCoordinateMapper.resolvePhysicalLine(
+                            virtualRow = VirtualRowIndex(virtualRow),
+                            totalLinesCount = virtualLineCount,
+                            isFilteredMode = filteredView != null,
+                            filteredView = filteredView,
+                            isTemporalMode = isTemporalMode,
+                            temporalStartLine = temporalStart
+                        ).value
+                        session.getLineText(physicalLine, ViewportState.MAX_SHAPED_CHARS)
+                    })
+                    if (selectedText.isNotEmpty()) {
+                        val selection = StringSelection(selectedText)
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
-                        setStatusMessage("Copied line ${formatNumberWithCommas(selectedLine + 1L)} to clipboard.")
-                        ToastManager.success("Copied line ${formatNumberWithCommas(selectedLine + 1L)} to clipboard.")
-                    } catch (_: Throwable) {}
+                        val message = "Copied ${formatNumberWithCommas(selectedText.length.toLong())} characters to clipboard."
+                        onStatusMessage?.invoke(message)
+                        ToastManager.success(message)
+                    }
+                } catch (e: SelectionTooLargeException) {
+                    val message = "Selection too large to copy (limit: 1 MiB or 8,192 rows)."
+                    onStatusMessage?.invoke(message)
+                    ToastManager.warn(message)
+                } catch (e: Exception) {
+                    val message = "Could not copy the selected log text."
+                    onStatusMessage?.invoke(message)
+                    ToastManager.error(message)
                 }
                 return true
+            } else {
+                val selectedLine = tab.selectedLineIndex
+                if (selectedLine != null && selectedLine >= 0L) {
+                    val lineText = try {
+                        session.getLineText(selectedLine, ViewportState.MAX_SHAPED_CHARS)
+                    } catch (e: Exception) { "" }
+
+                    if (lineText.isNotEmpty()) {
+                        try {
+                            val selection = StringSelection(lineText)
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+                            val message = "Copied line ${formatNumberWithCommas(selectedLine + 1L)} to clipboard."
+                            onStatusMessage?.invoke(message)
+                            ToastManager.success(message)
+                        } catch (_: Throwable) {}
+                    }
+                    return true
+                }
+                return false
             }
-            return false
         }
     }
 

@@ -110,7 +110,11 @@ object ScratchpadSearchController {
                 val content = session?.content ?: ""
                 val startTimeNanos = System.nanoTime()
 
-                val needles = extractSearchNeedles(queryText, isRegex = tab.isSearchRegex)
+                val needles = extractSearchNeedles(
+                    queryText,
+                    isRegex = tab.isSearchRegex,
+                    isQueryMode = tab.isSearchQueryMode
+                )
                 val intervals = findNeedleIntervals(
                     rawText = content,
                     needles = needles,
@@ -187,7 +191,11 @@ object ScratchpadSearchController {
 
         val scratchpad = tab.scratchpadSession ?: return
         val content = scratchpad.content
-        val needles = extractSearchNeedles(tab.searchQuery, isRegex = tab.isSearchRegex)
+        val needles = extractSearchNeedles(
+            tab.searchQuery,
+            isRegex = tab.isSearchRegex,
+            isQueryMode = tab.isSearchQueryMode
+        )
         if (needles.isEmpty()) return
 
         val intervals = findNeedleIntervals(

@@ -42,22 +42,30 @@ class WorkstationErrorHandlerTest {
 
   @Test
   fun testExtractSearchNeedles() {
-    val needles1 = extractSearchNeedles("timeout")
-    assertEquals(listOf("timeout"), needles1)
+    // Plain literal mode (default): preserves parentheses, quotes, and words like "and" literally
+    assertEquals(listOf("timeout"), extractSearchNeedles("timeout"))
+    assertEquals(listOf("("), extractSearchNeedles("("))
+    assertEquals(listOf("fn(arg)"), extractSearchNeedles("fn(arg)"))
+    assertEquals(listOf("securities and"), extractSearchNeedles("securities and"))
+    assertEquals(listOf("added to"), extractSearchNeedles("added to"))
 
-    val needles2 = extractSearchNeedles("level:ERROR AND timeout")
+    // Regex mode: preserves raw regex pattern including parentheses
+    assertEquals(listOf("(foo|bar)"), extractSearchNeedles("(foo|bar)", isRegex = true))
+
+    // Query DSL mode: parses boolean operators and field filters
+    val needles2 = extractSearchNeedles("level:ERROR AND timeout", isQueryMode = true)
     assertEquals(listOf("ERROR", "timeout"), needles2)
 
-    val needles3 = extractSearchNeedles("\"database deadlock\"")
+    val needles3 = extractSearchNeedles("\"database deadlock\"", isQueryMode = true)
     assertEquals(listOf("database deadlock"), needles3)
 
-    val phraseNeedles = extractSearchNeedles("added to")
+    val phraseNeedles = extractSearchNeedles("added to", isQueryMode = true)
     assertEquals(listOf("added to"), phraseNeedles)
 
-    val multiWordAnd = extractSearchNeedles("level:ERROR AND added to")
+    val multiWordAnd = extractSearchNeedles("level:ERROR AND added to", isQueryMode = true)
     assertEquals(listOf("ERROR", "added to"), multiWordAnd)
 
-    val orPhrases = extractSearchNeedles("added to OR deleted from")
+    val orPhrases = extractSearchNeedles("added to OR deleted from", isQueryMode = true)
     assertEquals(listOf("added to", "deleted from"), orPhrases)
 
     val empty = extractSearchNeedles("   ")

@@ -218,6 +218,13 @@ fun LogViewportCanvas(
         } else {
             val horizontalScrollState = rememberScrollState()
             val viewportFocusRequester = remember { FocusRequester() }
+            val onFocusViewport = remember(viewportFocusRequester) {
+                {
+                    try {
+                        viewportFocusRequester.requestFocus()
+                    } catch (_: Throwable) {}
+                }
+            }
             val isFullWrap by remember { derivedStateOf { SettingsManager.currentSettings.viewportMode == ViewportLayoutMode.FULL_WRAP } }
             val isExpandable by remember { derivedStateOf { SettingsManager.currentSettings.viewportMode == ViewportLayoutMode.EXPANDABLE } }
             val showWhitespace by remember { derivedStateOf { SettingsManager.currentSettings.showWhitespaceChars } }
@@ -237,8 +244,7 @@ fun LogViewportCanvas(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        focusManager.clearFocus()
-                        viewportFocusRequester.requestFocus()
+                        onFocusViewport()
                     }
                     .viewportScrollAndKeyInput(
                         tab = tab,
@@ -246,7 +252,8 @@ fun LogViewportCanvas(
                         visibleRowCount = visibleRowCount,
                         rowHeightPx = rowHeightPx,
                         horizontalScrollState = horizontalScrollState,
-                        coroutineScope = coroutineScope
+                        coroutineScope = coroutineScope,
+                        onCopy = { umbrix.ui.screen.MainScreenTabCoordinator.copyTabSelectionOrLineToClipboard(tab) }
                     )
             ) {
                 val showLineNumbers = SettingsManager.currentSettings.showLineNumbers
@@ -271,7 +278,7 @@ fun LogViewportCanvas(
                     rowHeightDp = rowHeightDp,
                     gutterWidth = gutterWidth,
                     editorFontFamily = editorFontFamily,
-                    onClearFocus = { focusManager.clearFocus() }
+                    onClearFocus = onFocusViewport
                 )
 
                 // Gutter separator line
@@ -285,9 +292,10 @@ fun LogViewportCanvas(
                 // Content Monospaced Log Text Rows
                 val isHighlightEnabled = SettingsManager.currentSettings.isSearchHighlightingEnabled
                 val isRegexMode = tab.isSearchRegex
-                val searchNeedles = remember(tab.searchQuery, isRegexMode, isHighlightEnabled) {
+                val isQueryMode = tab.isSearchQueryMode
+                val searchNeedles = remember(tab.searchQuery, isRegexMode, isQueryMode, isHighlightEnabled) {
                     if (isHighlightEnabled) {
-                        extractSearchNeedles(tab.searchQuery, isRegex = isRegexMode)
+                        extractSearchNeedles(tab.searchQuery, isRegex = isRegexMode, isQueryMode = isQueryMode)
                     } else {
                         emptyList()
                     }
@@ -367,7 +375,8 @@ fun LogViewportCanvas(
                                 textLayoutResults = textLayoutResults,
                                 viewportCoordinates = { viewportCoordinates },
                                 isFullWrap = isFullWrap,
-                                isExpandable = isExpandable
+                                isExpandable = isExpandable,
+                                onRequestFocus = onFocusViewport
                             )
                     ) {
                         Box(
@@ -380,9 +389,7 @@ fun LogViewportCanvas(
                             val onContextMenuOpenRemembered = remember {
                                 { state: LogContextMenuState -> contextMenuState = state }
                             }
-                            val onClearFocusRemembered = remember {
-                                { focusManager.clearFocus() }
-                            }
+                            val onClearFocusRemembered = onFocusViewport
                             // Keyed on the map instance: it is recreated on mode/row-count changes, and a stale
                             // callback would keep filling the old map, leaving hit-testing with no live layouts.
                             val onTextLayoutResultRemembered = remember(tab, textLayoutResults) {

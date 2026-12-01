@@ -1,6 +1,7 @@
 package umbrix.ui.screen
 
 import com.google.re2j.Pattern
+import com.google.re2j.PatternSyntaxException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.roaringbitmap.longlong.Roaring64NavigableMap
 import umbrix.core.diagnostics.ForensicErrorReportGenerator
 import umbrix.core.diagnostics.ForensicReportContext
+import umbrix.core.model.QueryAst
 import umbrix.core.parser.QueryParseError
 import umbrix.core.search.SearchResult
 import umbrix.core.session.LogSession
@@ -84,22 +86,10 @@ object MainScreenSearchController {
         tab.isSearching = true
         onSearchErrorMessageChange(null)
 
-        val effectiveQuery = when {
-            tab.isSearchRegex -> {
-                val flags = if (tab.isSearchMatchCase) "" else "(?i)"
-                val pattern = if (tab.isSearchWholeWord) "\\b(?:$queryText)\\b" else queryText
-                "regex:$flags$pattern"
-            }
-            tab.isSearchWholeWord -> {
-                val flags = if (tab.isSearchMatchCase) "" else "(?i)"
-                "regex:$flags\\b" + com.google.re2j.Pattern.quote(queryText) + "\\b"
-            }
-            tab.isSearchMatchCase -> {
-                val raw = queryText.removeSurrounding("\"")
-                "case:sensitive \"${raw.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-            }
-            else -> queryText
-        }
+        val isQueryMode = tab.isSearchQueryMode
+        val isRegexMode = tab.isSearchRegex
+        val isWholeWordMode = tab.isSearchWholeWord
+        val isMatchCaseMode = tab.isSearchMatchCase
 
         tab.searchJob = coroutineScope.launch {
             try {
@@ -110,22 +100,46 @@ object MainScreenSearchController {
                 val totalLines = session.totalLines()
                 val anchorLine = resolveAnchorLine(tab, totalLines)
 
-                val parseAndSearchResult: scala.util.Either<QueryParseError, SearchResult> = kotlinx.coroutines.runInterruptible(Dispatchers.Default) {
-                    session.searchProgressive(effectiveQuery, anchorLine) { rawPartialResult: SearchResult ->
-                        if (tab.searchQuery == queryText) {
-                            val partialResult = if (tab.isTemporalFocusActive) {
-                                rawPartialResult.constrainToRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine)
-                            } else {
-                                rawPartialResult
-                            }
+                val progressCallback = java.util.function.Consumer<SearchResult> { rawPartialResult: SearchResult ->
+                    if (tab.searchQuery == queryText) {
+                        val partialResult = if (tab.isTemporalFocusActive) {
+                            rawPartialResult.constrainToRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine)
+                        } else {
+                            rawPartialResult
+                        }
 
-                            coroutineScope.launch(Dispatchers.Main) {
-                                if (tab.searchQuery == queryText) {
-                                    tab.rawSearchResult = rawPartialResult
-                                    tab.searchResult = partialResult
-                                    tab.activeSearchQuery = queryText
-                                }
+                        coroutineScope.launch(Dispatchers.Main) {
+                            if (tab.searchQuery == queryText) {
+                                tab.rawSearchResult = rawPartialResult
+                                tab.searchResult = partialResult
+                                tab.activeSearchQuery = queryText
                             }
+                        }
+                    }
+                }
+
+                val parseAndSearchResult: scala.util.Either<QueryParseError, SearchResult> = kotlinx.coroutines.runInterruptible(Dispatchers.Default) {
+                    when {
+                        isQueryMode -> {
+                            session.searchProgressive(queryText, anchorLine, progressCallback)
+                        }
+                        isRegexMode -> {
+                            try {
+                                val flags = if (isMatchCaseMode) Pattern.MULTILINE else (Pattern.MULTILINE or Pattern.CASE_INSENSITIVE)
+                                val patternText = if (isWholeWordMode) "\\b(?:$queryText)\\b" else queryText
+                                val compiledPattern = Pattern.compile(patternText, flags)
+                                scala.util.Right(session.executeProgressive(QueryAst.Regex(compiledPattern), anchorLine, progressCallback))
+                            } catch (err: PatternSyntaxException) {
+                                scala.util.Left(QueryParseError("Invalid regular expression '$queryText': ${err.message}", 0))
+                            }
+                        }
+                        isWholeWordMode -> {
+                            val flags = if (isMatchCaseMode) Pattern.MULTILINE else (Pattern.MULTILINE or Pattern.CASE_INSENSITIVE)
+                            val compiledPattern = Pattern.compile("\\b" + Pattern.quote(queryText) + "\\b", flags)
+                            scala.util.Right(session.executeProgressive(QueryAst.Regex(compiledPattern), anchorLine, progressCallback))
+                        }
+                        else -> {
+                            scala.util.Right(session.executeProgressive(QueryAst.Literal(queryText, isMatchCaseMode), anchorLine, progressCallback))
                         }
                     }
                 }
@@ -206,7 +220,11 @@ object MainScreenSearchController {
         val result = tab.searchResult ?: return
         if (result.isEmpty()) return
 
-        val needles = extractSearchNeedles(tab.searchQuery, isRegex = tab.isSearchRegex)
+        val needles = extractSearchNeedles(
+            tab.searchQuery,
+            isRegex = tab.isSearchRegex,
+            isQueryMode = tab.isSearchQueryMode
+        )
         if (needles.isEmpty()) return
 
         if (tab.isFilteredView) {
