@@ -199,31 +199,45 @@ class VectorScannerTest extends FunSuite {
       }
 
       val iterations = 10000
-      val t0 = System.nanoTime()
-      var i = 0
-      var sumFast = 0L
-      while (i < iterations) {
-        sumFast += VectorScanner.findFirstNewline(nativeSegment, 0L, windowSize)
-        i += 1
-      }
-      val fastNanos = System.nanoTime() - t0
+      val rounds = 5
+      val fastSamples = new Array[Long](rounds)
+      val fullSamples = new Array[Long](rounds)
 
-      val t1 = System.nanoTime()
-      var j = 0
-      var sumFull = 0L
-      while (j < iterations) {
-        var first = -1L
-        VectorScanner.scanNewlines(nativeSegment, 0L, windowSize, (off: Long) => if (first == -1L) first = off)
-        sumFull += first
-        j += 1
-      }
-      val fullNanos = System.nanoTime() - t1
+      var round = 0
+      while (round < rounds) {
+        val t0 = System.nanoTime()
+        var i = 0
+        var sumFast = 0L
+        while (i < iterations) {
+          sumFast += VectorScanner.findFirstNewline(nativeSegment, 0L, windowSize)
+          i += 1
+        }
+        fastSamples(round) = System.nanoTime() - t0
+        assertEquals(sumFast, 99L * iterations)
 
-      assertEquals(sumFast, 99L * iterations)
-      assertEquals(sumFull, 99L * iterations)
+        val t1 = System.nanoTime()
+        var j = 0
+        var sumFull = 0L
+        while (j < iterations) {
+          var first = -1L
+          VectorScanner.scanNewlines(nativeSegment, 0L, windowSize, (off: Long) => if (first == -1L) first = off)
+          sumFull += first
+          j += 1
+        }
+        fullSamples(round) = System.nanoTime() - t1
+        assertEquals(sumFull, 99L * iterations)
+
+        round += 1
+      }
+
+      java.util.Arrays.sort(fastSamples)
+      java.util.Arrays.sort(fullSamples)
+      val medianFastNanos = fastSamples(rounds / 2)
+      val medianFullNanos = fullSamples(rounds / 2)
+
       assert(
-        fastNanos * 5L < fullNanos,
-        s"Expected findFirstNewline ($fastNanos ns) to be >5x faster than 64KB scanNewlines ($fullNanos ns)"
+        medianFastNanos * 5L < medianFullNanos,
+        s"Expected median findFirstNewline ($medianFastNanos ns) to be >5x faster than 64KB scanNewlines ($medianFullNanos ns)"
       )
     } finally {
       arena.close()
