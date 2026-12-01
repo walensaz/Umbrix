@@ -156,12 +156,14 @@ fun Modifier.viewportPointerGestures(
     textLayoutResults: Map<Int, RowTextLayout>,
     viewportCoordinates: () -> LayoutCoordinates?,
     isFullWrap: Boolean = false,
-    isExpandable: Boolean = true
+    isExpandable: Boolean = true,
+    onRequestFocus: () -> Unit = {}
 ): Modifier = this.pointerInput(tab, totalLinesCount, searchResult, isFilteredMode, isTemporalMode, temporalStartLine, rowHeightPx, isFullWrap, isExpandable, textLayoutResults) {
     val clicks = ClickSequence()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (totalLinesCount > 0L && currentEvent.buttons.isPrimaryPressed) {
+            onRequestFocus()
             var pointerPosition = down.position
             val viewportWidthPx = size.width.toFloat()
             val viewportHeightPx = size.height.toFloat()

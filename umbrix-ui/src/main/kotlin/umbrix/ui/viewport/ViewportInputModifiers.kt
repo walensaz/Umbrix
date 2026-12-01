@@ -7,6 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -36,7 +40,8 @@ internal fun Modifier.viewportScrollAndKeyInput(
     visibleRowCount: Int,
     rowHeightPx: Float,
     horizontalScrollState: ScrollState,
-    coroutineScope: CoroutineScope
+    coroutineScope: CoroutineScope,
+    onCopy: () -> Boolean = { false }
 ): Modifier = this
     .onPointerEvent(PointerEventType.Scroll) { event ->
         val change = event.changes.firstOrNull()
@@ -80,45 +85,50 @@ internal fun Modifier.viewportScrollAndKeyInput(
     }
     .onKeyEvent { keyEvent: KeyEvent ->
         if (keyEvent.type == KeyEventType.KeyDown) {
-            val maxTop = max(0L, totalLinesCount - visibleRowCount)
-            when (keyEvent.key) {
-                Key.DirectionLeft -> {
-                    coroutineScope.launch { horizontalScrollState.scrollBy(-100f) }
-                    true
+            val isCtrlOrCmd = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+            if (isCtrlOrCmd && !keyEvent.isAltPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.C) {
+                onCopy()
+            } else {
+                val maxTop = max(0L, totalLinesCount - visibleRowCount)
+                when (keyEvent.key) {
+                    Key.DirectionLeft -> {
+                        coroutineScope.launch { horizontalScrollState.scrollBy(-100f) }
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        coroutineScope.launch { horizontalScrollState.scrollBy(100f) }
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        tab.subLineScrollOffsetPx = 0f
+                        tab.topVisibleLine = (tab.topVisibleLine - 1L).coerceAtLeast(0L)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        tab.subLineScrollOffsetPx = 0f
+                        tab.topVisibleLine = (tab.topVisibleLine + 1L).coerceIn(0L, maxTop)
+                        true
+                    }
+                    Key.PageUp -> {
+                        tab.subLineScrollOffsetPx = 0f
+                        tab.topVisibleLine = (tab.topVisibleLine - visibleRowCount.toLong()).coerceAtLeast(0L)
+                        true
+                    }
+                    Key.PageDown -> {
+                        tab.subLineScrollOffsetPx = 0f
+                        tab.topVisibleLine = (tab.topVisibleLine + visibleRowCount.toLong()).coerceIn(0L, maxTop)
+                        true
+                    }
+                    Key.MoveHome -> {
+                        coroutineScope.launch { horizontalScrollState.scrollTo(0) }
+                        true
+                    }
+                    Key.MoveEnd -> {
+                        coroutineScope.launch { horizontalScrollState.scrollTo(horizontalScrollState.maxValue) }
+                        true
+                    }
+                    else -> false
                 }
-                Key.DirectionRight -> {
-                    coroutineScope.launch { horizontalScrollState.scrollBy(100f) }
-                    true
-                }
-                Key.DirectionUp -> {
-                    tab.subLineScrollOffsetPx = 0f
-                    tab.topVisibleLine = (tab.topVisibleLine - 1L).coerceAtLeast(0L)
-                    true
-                }
-                Key.DirectionDown -> {
-                    tab.subLineScrollOffsetPx = 0f
-                    tab.topVisibleLine = (tab.topVisibleLine + 1L).coerceIn(0L, maxTop)
-                    true
-                }
-                Key.PageUp -> {
-                    tab.subLineScrollOffsetPx = 0f
-                    tab.topVisibleLine = (tab.topVisibleLine - visibleRowCount.toLong()).coerceAtLeast(0L)
-                    true
-                }
-                Key.PageDown -> {
-                    tab.subLineScrollOffsetPx = 0f
-                    tab.topVisibleLine = (tab.topVisibleLine + visibleRowCount.toLong()).coerceIn(0L, maxTop)
-                    true
-                }
-                Key.MoveHome -> {
-                    coroutineScope.launch { horizontalScrollState.scrollTo(0) }
-                    true
-                }
-                Key.MoveEnd -> {
-                    coroutineScope.launch { horizontalScrollState.scrollTo(horizontalScrollState.maxValue) }
-                    true
-                }
-                else -> false
             }
         } else {
             false

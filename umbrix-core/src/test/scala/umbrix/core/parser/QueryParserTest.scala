@@ -164,4 +164,44 @@ class QueryParserTest extends FunSuite {
       assert(err.message.contains("Invalid regular expression"))
     }
   }
+
+  test("QueryParser returns clean QueryParseError on dangling boolean operators without throwing") {
+    val trailingLowerAnd = QueryParser.parse("securities and")
+    assert(trailingLowerAnd.isLeft)
+    trailingLowerAnd.left.foreach { err =>
+      assert(err.message.contains("Dangling AND operator"))
+      assertEquals(err.characterOffset, 11)
+    }
+
+    val trailingUpperAnd = QueryParser.parse("securities AND")
+    assert(trailingUpperAnd.isLeft)
+    trailingUpperAnd.left.foreach { err =>
+      assert(err.message.contains("Dangling AND operator"))
+    }
+
+    val trailingDoubleAmp = QueryParser.parse("securities &&")
+    assert(trailingDoubleAmp.isLeft)
+    trailingDoubleAmp.left.foreach { err =>
+      assert(err.message.contains("Dangling AND operator"))
+    }
+
+    val danglingAndBeforeCloseParen = QueryParser.parse("(securities and)")
+    assert(danglingAndBeforeCloseParen.isLeft)
+    danglingAndBeforeCloseParen.left.foreach { err =>
+      assert(err.message.contains("Dangling AND operator"))
+    }
+
+    val trailingOr = QueryParser.parse("securities or")
+    assert(trailingOr.isLeft)
+    trailingOr.left.foreach { err =>
+      assert(err.message.contains("Dangling OR operator"))
+      assertEquals(err.characterOffset, 11)
+    }
+
+    val trailingNot = QueryParser.parse("securities NOT")
+    assert(trailingNot.isLeft)
+    trailingNot.left.foreach { err =>
+      assert(err.message.contains("Dangling NOT operator"))
+    }
+  }
 }

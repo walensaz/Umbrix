@@ -42,35 +42,29 @@ fun BindWorkstationKeyHandler(
         isAiAssistantOpen,
         tabCoordinator.openTabs.size
     ) {
-        var lastShiftPressTimeMs = 0L
+        val doubleShiftDetector = DoubleShiftDetector()
 
         WorkstationKeyDispatcher.onGlobalKeyEvent = { keyEvent ->
-            if (keyEvent.type == KeyEventType.KeyDown) {
-                val isCtrlOrCmd = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+            val isCtrlOrCmd = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+            val isShiftKey = keyEvent.key == Key.ShiftLeft || keyEvent.key == Key.ShiftRight
+            val isDoubleShift = if (SettingsManager.currentSettings.enableDoubleShiftTrigger && activeDialog == ActiveDialog.None) {
+                doubleShiftDetector.onKeyEvent(
+                    isShiftKey = isShiftKey,
+                    isKeyDown = keyEvent.type == KeyEventType.KeyDown,
+                    isKeyUp = keyEvent.type == KeyEventType.KeyUp,
+                    hasOtherModifiers = isCtrlOrCmd || keyEvent.isAltPressed,
+                    nowMs = System.currentTimeMillis()
+                )
+            } else {
+                doubleShiftDetector.reset()
+                false
+            }
 
-                val isDoubleShift = if ((keyEvent.key == Key.ShiftLeft || keyEvent.key == Key.ShiftRight) && !isCtrlOrCmd && !keyEvent.isAltPressed) {
-                    if (SettingsManager.currentSettings.enableDoubleShiftTrigger) {
-                        val now = System.currentTimeMillis()
-                        if (now - lastShiftPressTimeMs in 1..400L) {
-                            lastShiftPressTimeMs = 0L
-                            true
-                        } else {
-                            lastShiftPressTimeMs = now
-                            false
-                        }
-                    } else false
-                } else {
-                    if (keyEvent.key != Key.ShiftLeft && keyEvent.key != Key.ShiftRight) {
-                        lastShiftPressTimeMs = 0L
-                    }
-                    false
-                }
-
-                if (isDoubleShift) {
-                    onActiveDialogChange(ActiveDialog.CommandPalette(""))
-                    true
-                } else {
-                    when {
+            if (isDoubleShift) {
+                onActiveDialogChange(ActiveDialog.CommandPalette(""))
+                true
+            } else if (keyEvent.type == KeyEventType.KeyDown) {
+                when {
                         // Command Palette shortcuts
                         isCtrlOrCmd && keyEvent.isShiftPressed && keyEvent.key == Key.P -> {
                             onActiveDialogChange(ActiveDialog.CommandPalette(">"))
@@ -167,10 +161,9 @@ fun BindWorkstationKeyHandler(
                             } else false
                         }
 
-                        // Copy selection or line (Ctrl+C)
-                        isCtrlOrCmd && keyEvent.key == Key.C -> {
-                            tabCoordinator.copySelectionOrLineToClipboard()
-                        }
+                        // NOTE: Ctrl+C / Cmd+C is intentionally NOT intercepted in global onPreviewKeyEvent.
+                        // Focused text inputs (SearchBar, Scratchpad, AI Chat, dialogs) handle copy natively,
+                        // while LogViewportCanvas handles copy in its bubbling onKeyEvent only when focused.
 
                         // Incident Timeline (Ctrl+Shift+T) - UX Bugfix: open dockable tab
                         isCtrlOrCmd && keyEvent.isShiftPressed && keyEvent.key == Key.T -> {
@@ -274,7 +267,6 @@ fun BindWorkstationKeyHandler(
                         }
 
                         else -> false
-                    }
                 }
             } else false
         }

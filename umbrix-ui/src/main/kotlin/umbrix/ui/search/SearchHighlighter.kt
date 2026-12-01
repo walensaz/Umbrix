@@ -11,13 +11,23 @@ import umbrix.ui.theme.UmbrixThemeSpec
 import umbrix.ui.theme.themes.DarkCarbonTheme
 
 /**
- * Extracts individual query search terms / needles, ignoring boolean AST operators.
- * Preserves multi-word phrases with spaces (e.g. "added to" -> ["added to"]).
+ * Extracts individual query search terms / needles for viewport highlighting and match navigation.
+ *
+ * - In Plain Literal mode (`!isRegex && !isQueryMode`), returns the exact query string so characters
+ *   like `(`, `)`, `/`, quotes, and words like `and` highlight literally.
+ * - In Regex mode (`isRegex`), returns the raw regex pattern string.
+ * - In Query DSL mode (`isQueryMode`), parses boolean/filter AST terms via `QueryParser`.
  */
-fun extractSearchNeedles(query: String, isRegex: Boolean = false): List<String> {
+fun extractSearchNeedles(
+    query: String,
+    isRegex: Boolean = false,
+    isQueryMode: Boolean = false
+): List<String> {
+    if (query.isBlank()) return emptyList()
+    if (isRegex) return listOf(query.trim())
+    if (!isQueryMode) return listOf(query)
+
     val trimmed = query.trim()
-    if (trimmed.isBlank()) return emptyList()
-    if (isRegex) return listOf(trimmed)
 
     return when (val parsed = QueryParser.parse(trimmed)) {
         is scala.util.Right -> {

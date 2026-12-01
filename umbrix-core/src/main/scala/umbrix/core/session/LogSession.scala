@@ -7,6 +7,7 @@ import org.roaringbitmap.longlong.Roaring64NavigableMap
 import umbrix.core.classifier.EventBoundaryClassifier
 import umbrix.core.index.FusedStreamingIndexer
 import umbrix.core.minimap.{MinimapDensityTable, MinimapScanner}
+import umbrix.core.model.QueryAst
 import umbrix.core.parser.QueryParseError
 import umbrix.core.plugin.PluginManager
 import umbrix.core.profile.{JavaJvmProfile, LanguageProfileRegistry, LogLanguageProfile}
@@ -404,6 +405,32 @@ class LogSession(
       0L
     }
     searchEngine.searchProgressive(queryText, anchorByte, (res: SearchResult) => progressConsumer.accept(res))
+  }
+
+  /**
+   * Executes a pre-built `QueryAst` directly (bypassing `QueryParser`) with progressive partial
+   * result notifications, prioritizing chunk scanning from the partition covering `anchorLine`.
+   *
+   * Used by Plain Literal and Regex search modes so literal parentheses, quotes, slashes, or
+   * regex patterns containing spaces/parentheses are evaluated directly without query DSL tokenization.
+   *
+   * @param ast pre-constructed query AST (e.g. `QueryAst.Literal` or `QueryAst.Regex`)
+   * @param anchorLine 0-based physical line index used to prioritize chunk scheduling
+   * @param progressConsumer callback receiving incremental SearchResult snapshots as matches are discovered
+   * @return final complete `SearchResult`
+   */
+  def executeProgressive(
+    ast: QueryAst,
+    anchorLine: Long,
+    progressConsumer: java.util.function.Consumer[SearchResult]
+  ): SearchResult = {
+    val total: Long = indexer.totalLines.value
+    val anchorByte: Long = if (anchorLine >= 0L && anchorLine < total) {
+      indexer.byteOffsetForLine(LineIndex(anchorLine)).value
+    } else {
+      0L
+    }
+    searchEngine.executeProgressive(ast, anchorByte, (res: SearchResult) => progressConsumer.accept(res))
   }
 
   /**

@@ -66,6 +66,7 @@ class WorkspaceTab(
     var isSearchMatchCase: Boolean by mutableStateOf(false)
     var isSearchWholeWord: Boolean by mutableStateOf(false)
     var isSearchRegex: Boolean by mutableStateOf(false)
+    var isSearchQueryMode: Boolean by mutableStateOf(false)
 
     /**
      * Queued navigation direction when user presses Enter / F3 while search indexing is still in flight.

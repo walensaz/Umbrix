@@ -480,6 +480,19 @@ fun UmbrixMainScreen(
                     onToggleRegex = {
                         currentTab?.let { tab ->
                             tab.isSearchRegex = !tab.isSearchRegex
+                            if (tab.isSearchRegex) {
+                                tab.isSearchQueryMode = false
+                            }
+                            triggerSearch(tab.searchQuery, immediate = true)
+                        }
+                    },
+                    isQueryMode = currentTab?.isSearchQueryMode ?: false,
+                    onToggleQueryMode = {
+                        currentTab?.let { tab ->
+                            tab.isSearchQueryMode = !tab.isSearchQueryMode
+                            if (tab.isSearchQueryMode) {
+                                tab.isSearchRegex = false
+                            }
                             triggerSearch(tab.searchQuery, immediate = true)
                         }
                     },

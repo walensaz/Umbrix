@@ -74,6 +74,8 @@ fun SearchBar(
     onToggleWholeWord: () -> Unit = {},
     isRegex: Boolean = false,
     onToggleRegex: () -> Unit = {},
+    isQueryMode: Boolean = false,
+    onToggleQueryMode: () -> Unit = {},
     isFilteredView: Boolean,
     onToggleFilterView: () -> Unit,
     isBookmarkFilterActive: Boolean = false,
@@ -120,6 +122,7 @@ fun SearchBar(
                                     Key.C -> { onToggleMatchCase(); true }
                                     Key.W -> { onToggleWholeWord(); true }
                                     Key.R -> { onToggleRegex(); true }
+                                    Key.Q -> { onToggleQueryMode(); true }
                                     else -> false
                                 }
                             } else if (keyEvent.key == Key.Escape) {
@@ -157,6 +160,13 @@ fun SearchBar(
                 tooltip = "Regular Expression (Alt+R) — Evaluate query as a regular expression",
                 isActive = isRegex,
                 onClick = onToggleRegex
+            )
+
+            SearchModeButton(
+                label = "Q",
+                tooltip = "Query Syntax (Alt+Q) — Enable boolean operators (AND, OR, NOT), parentheses, and level:/since: filters",
+                isActive = isQueryMode,
+                onClick = onToggleQueryMode
             )
         }
 
