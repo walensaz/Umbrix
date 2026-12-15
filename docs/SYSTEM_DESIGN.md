@@ -405,7 +405,7 @@ Umbrix follows the **Ports & Adapters (Hexagonal)** pattern combined with **Func
 ### 3.23 Plugin Architecture & Extensibility SDK Subsystem
 Implemented across `:umbrix-plugin-api`, `:umbrix-plugin-ui-api`, `:umbrix-index`, `:umbrix-core`, `:umbrix-mcp`, and `:umbrix-ui`:
 - **Two-Tier Public SDK Architecture:**
-  - **`:umbrix-plugin-api` (Pure Scala 3 SPI):** Decoupled, zero-UI public extension contracts published to Maven Local (`group = "umbrix"`, `version = "1.0.1"`). Exposes `PluginManifest`, `UmbrixPlugin`, `PluginContext`, `PluginSessionView`, `FileFormatProvider`, `RecordFramer`, `RecordFormatter`, `SimdHelper`, `DocumentDecorator`, `QueryFunction`, `PluginAction`, `McpToolProvider`, and `PluginConfigStore`.
+  - **`:umbrix-plugin-api` (Pure Scala 3 SPI):** Decoupled, zero-UI public extension contracts published to Maven Local (`group = "umbrix"`, `version = "1.1.0"`). Exposes `PluginManifest`, `UmbrixPlugin`, `PluginContext`, `PluginSessionView`, `FileFormatProvider`, `RecordFramer`, `RecordFormatter`, `SimdHelper`, `DocumentDecorator`, `QueryFunction`, `PluginAction`, `McpToolProvider`, and `PluginConfigStore`.
   - **`:umbrix-plugin-ui-api` (Kotlin + Compose UI SPI):** UI-aware extensions defining `ComposeDockView`, `ComposePluginSettingsPanel`, and `PluginThemePalette`.
 - **Child-First Isolated Runtime (`PluginClassLoader`):**
   - Fat/uber plugin JARs bundle their own third-party dependencies (Jackson, SQLite, Protobuf, etc.) without classpath pollution.
@@ -598,7 +598,7 @@ Implemented in `umbrix-app/build.gradle.kts`, `SingleInstanceCoordinator.kt`, an
   - On Windows: outputs `Umbrix.exe` + bundled `runtime/` + multi-frame `umbrix.ico` dock asset.
   - On macOS: outputs `Umbrix.app` + bundled runtime + `Umbrix.icns`.
 - **Zero-Admin Portable Distribution (`packagePortableZip`):**
-  - Packages `Umbrix-1.0.1-windows-x64-portable.zip` (~160MB compressed) containing the full app-image and context-menu setup utilities.
+  - Packages `Umbrix-1.1.0-windows-x64-portable.zip` (~160MB compressed) containing the full app-image and context-menu setup utilities.
   - Requires 0 administrator / UAC privileges to install or run.
 - **Single-Instance Loopback IPC Router (`SingleInstanceCoordinator`):**
   - Listens on `127.0.0.1:4243` to coordinate file launches across processes.
@@ -606,7 +606,7 @@ Implemented in `umbrix-app/build.gradle.kts`, `SingleInstanceCoordinator.kt`, an
   - Primary instance decodes incoming paths, dispatches them reactively into `incomingFiles: Flow<List<String>>`, brings the application window to foreground (`window.toFront()`, `requestWindowFocus()`), and un-minimizes the frame if minimized.
 - **Cross-Platform Context Menu & File Associations:**
   - Windows User-Space Context Menu (`register-open-with.bat` & `unregister-open-with.bat`): Writes directly to `HKCU\Software\Classes\*\shell\OpenWithUmbrix` and file extension progids (`.log`, `.txt`, `.out`, `.err`, `.trace`, `.jsonl`, `.gz`) without requiring administrator elevation.
-  - Windows Installer (`distribution/windows/installer.iss`): Complete Inno Setup script generating a standalone wizard installer `Umbrix-1.0.1-windows-x64-Setup.exe`.
+  - Windows Installer (`distribution/windows/installer.iss`): Complete Inno Setup script generating a standalone wizard installer `Umbrix-1.1.0-windows-x64-Setup.exe`.
   - macOS Document Types: `distribution/macos/Info.plist` declares `CFBundleDocumentTypes` associating Umbrix with `public.plain-text`, `public.log`, `.log`, `.txt`, `.out`, `.err`, `.trace`, and `.jsonl`.
   - macOS Event Handler: Registers `Desktop.getDesktop().setOpenFileHandler` to seamlessly consume AppleEvents triggered by Finder "Open With" or file drag-and-drop.
   - Homebrew Cask (`distribution/macos/umbrix.rb`): Standalone cask formula supporting single-command installation (`brew install --cask umbrix`).

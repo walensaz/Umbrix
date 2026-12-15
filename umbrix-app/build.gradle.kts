@@ -163,7 +163,7 @@ val createAppImage by tasks.registering {
             jpackageBin.absolutePath,
             "--type", "app-image",
             "--name", "Umbrix",
-            "--app-version", "1.0.1",
+            "--app-version", "1.1.0",
             "--vendor", "Umbrix",
             "--input", jpackageInput.absolutePath,
             "--main-jar", shadowJarFile.name,
@@ -210,7 +210,7 @@ val packagePortableZip by tasks.registering(Zip::class) {
                  else "linux-x64"
 
     archiveBaseName.set("Umbrix")
-    archiveVersion.set("1.0.1")
+    archiveVersion.set("1.1.0")
     archiveClassifier.set("$osName-portable")
     destinationDirectory.set(distDir)
 
@@ -253,7 +253,7 @@ val packageDmg by tasks.registering {
             jpackageBin.absolutePath,
             "--type", "dmg",
             "--name", "Umbrix",
-            "--app-version", "1.0.1",
+            "--app-version", "1.1.0",
             "--vendor", "Umbrix",
             "--input", jpackageInput.absolutePath,
             "--main-jar", shadowJarFile.name,
@@ -306,7 +306,7 @@ val packageMsi by tasks.registering {
             jpackageBin.absolutePath,
             "--type", "msi",
             "--name", "Umbrix",
-            "--app-version", "1.0.1",
+            "--app-version", "1.1.0",
             "--vendor", "Umbrix",
             "--input", jpackageInput.absolutePath,
             "--main-jar", shadowJarFile.name,

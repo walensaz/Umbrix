@@ -15,7 +15,7 @@ object AppVersion {
   val LatestReleaseApiUrl: String = s"https://api.github.com/repos/$RepoOwner/$RepoName/releases/latest"
   val ReleasesPageUrl: String = s"https://github.com/$RepoOwner/$RepoName/releases"
 
-  private val FallbackVersion: String = "1.0.1"
+  private val FallbackVersion: String = "1.1.0"
 
   lazy val current: String = resolveVersion()
 

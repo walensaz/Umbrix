@@ -192,5 +192,5 @@ Includes a live preview and a **Reset to Defaults** button.
 - **Generate Diagnostic Report:** Run **Hamburger Menu (`☰`) → Diagnostic Report** (or via Command Palette) to capture system metrics, SIMD vector status, and active session context. Reports are written in both text and JSON formats to `~/.umbrix/reports/`.
 - **Application Logs:** Open **Hamburger Menu (`☰`) → Open Logs Folder** to inspect Umbrix's own SLF4J logs in `~/.umbrix/logs/`.
 - **Unsigned Binary Launch Notes (Windows & macOS):** Early `v1.x` releases are not code-signed yet:
-  - **Windows (SmartScreen):** Click **More info → Run anyway** if SmartScreen prompts, or run `Unblock-File .\Umbrix-1.0.1-windows-x64-portable.zip` in PowerShell before extracting.
+  - **Windows (SmartScreen):** Click **More info → Run anyway** if SmartScreen prompts, or run `Unblock-File .\Umbrix-1.1.0-windows-x64-portable.zip` in PowerShell before extracting.
   - **macOS (Gatekeeper):** Run `xattr -cr /Applications/Umbrix.app` after dragging to `/Applications`, or launch via `/Applications/Umbrix.app/Contents/MacOS/Umbrix /path/to/logfile.log`, or allow in **System Settings → Privacy & Security → Open Anyway**.

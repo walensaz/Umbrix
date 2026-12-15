@@ -69,7 +69,7 @@ Executes all actionable compile and test tasks across the public modules against
 ```bash
 ./gradlew :umbrix-app:shadowJar --console=plain -q
 ```
-Verifies fat JAR assembly (`umbrix-1.0.1-all.jar`), `META-INF` signature exclusion, SPI service file merging, and entry point manifest configuration.
+Verifies fat JAR assembly (`umbrix-1.1.0-all.jar`), `META-INF` signature exclusion, SPI service file merging, and entry point manifest configuration.
 
 ---
 

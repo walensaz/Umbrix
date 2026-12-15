@@ -52,14 +52,14 @@ Measured on Azul OpenJDK 25 LTS against public datasets from **[logpai/loghub](h
 
 > **Zero Java setup needed for packaged builds.** Release bundles include a stripped Azul OpenJDK 25 LTS runtime (~85MB). Download, extract/install, and launch—or [build from source](#building-from-source).
 
-### Pre-Built Downloads (`v1.0.1`)
+### Pre-Built Downloads (`v1.1.0`)
 
 | Platform | Format | Download |
 | :--- | :--- | :--- |
-| **Windows (x64)** | Portable ZIP | [`Umbrix-1.0.1-windows-x64-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.0.1-windows-x64-portable.zip) |
-| **Windows (x64)** | MSI Installer | [`Umbrix-1.0.1.msi`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.0.1.msi) |
-| **macOS (Apple Silicon)** | DMG Image | [`Umbrix-1.0.1.dmg`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.0.1.dmg) |
-| **macOS (Apple Silicon)** | Portable ZIP | [`Umbrix-1.0.1-macos-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.0.1-macos-portable.zip) |
+| **Windows (x64)** | Portable ZIP | [`Umbrix-1.1.0-windows-x64-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0-windows-x64-portable.zip) |
+| **Windows (x64)** | MSI Installer | [`Umbrix-1.1.0.msi`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0.msi) |
+| **macOS (Apple Silicon)** | DMG Image | [`Umbrix-1.1.0.dmg`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0.dmg) |
+| **macOS (Apple Silicon)** | Portable ZIP | [`Umbrix-1.1.0-macos-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0-macos-portable.zip) |
 
 All releases and checksums are on the [GitHub Releases Page](https://github.com/walensaz/Umbrix/releases).
 
@@ -68,13 +68,13 @@ All releases and checksums are on the [GitHub Releases Page](https://github.com/
 Release binaries are **not code-signed yet** (Authenticode / Apple Developer ID signing is not configured for early builds), so your OS will show an unrecognized-app warning on first launch:
 
 #### Windows (SmartScreen)
-1. Download `Umbrix-1.0.1-windows-x64-portable.zip` (or `.msi`) and extract it.
-2. *(Optional)* Right-click the downloaded `.zip`/`.msi` $\to$ **Properties** $\to$ check **Unblock** $\to$ **Apply** before extracting (or run `Unblock-File .\Umbrix-1.0.1-windows-x64-portable.zip` in PowerShell).
+1. Download `Umbrix-1.1.0-windows-x64-portable.zip` (or `.msi`) and extract it.
+2. *(Optional)* Right-click the downloaded `.zip`/`.msi` $\to$ **Properties** $\to$ check **Unblock** $\to$ **Apply** before extracting (or run `Unblock-File .\Umbrix-1.1.0-windows-x64-portable.zip` in PowerShell).
 3. If Windows Defender SmartScreen says *"Windows protected your PC"*, click **More info** $\to$ **Run anyway**.
 4. *(Optional)* Run `register-open-with.bat` to add **"Open with Umbrix"** to the Explorer right-click menu (writes to `HKCU`, no admin rights needed).
 
 #### macOS (Gatekeeper)
-1. Open `Umbrix-1.0.1.dmg` and drag `Umbrix.app` to `/Applications` (or extract `Umbrix-1.0.1-macos-portable.zip`).
+1. Open `Umbrix-1.1.0.dmg` and drag `Umbrix.app` to `/Applications` (or extract `Umbrix-1.1.0-macos-portable.zip`).
 2. On first launch, macOS blocks unsigned `.app` bundles opened from Finder. Use any of these options:
    - **Run directly from Terminal** (skips Finder's Gatekeeper check, and lets you pass a file directly):
      ```bash
