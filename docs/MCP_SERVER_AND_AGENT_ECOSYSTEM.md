@@ -13,6 +13,9 @@
   - [3.3 get_error_clusters](#33-get_error_clusters)
   - [3.4 get_time_slice](#34-get_time_slice)
   - [3.5 trim_and_export](#35-trim_and_export)
+  - [3.6 list_issue_templates](#36-list_issue_templates)
+  - [3.7 get_issue_template](#37-get_issue_template)
+  - [3.8 run_issue_template](#38-run_issue_template)
 - [4. End-to-End Agent Interaction Trace](#4-end-to-end-agent-interaction-trace)
 
 ---
@@ -287,6 +290,77 @@ Executes zero-copy kernel slicing to export an exact subset of the 25GB log to d
       }
     },
     "required": ["output_path"]
+  }
+}
+```
+
+---
+
+### 3.6 `list_issue_templates`
+Lists available shareable diagnostic issue templates (built-in presets, user templates in `~/.umbrix/templates/`, and configured shared team repository templates). Works with or without an active log session.
+
+```json
+{
+  "name": "list_issue_templates",
+  "description": "Lists all available shareable diagnostic issue templates (built-in, user, and team-shared) for triaging repeatable issues.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tag": {
+        "type": "string",
+        "description": "Optional tag filter (e.g. 'jvm', 'network', 'http')"
+      }
+    },
+    "required": []
+  }
+}
+```
+
+---
+
+### 3.7 `get_issue_template`
+Returns the full portable JSON specification of a diagnostic issue template, including all ReDoS-safe rule queries, severities, match thresholds, and remediation hints. Works with or without an active log session.
+
+```json
+{
+  "name": "get_issue_template",
+  "description": "Returns the full portable JSON definition of a diagnostic issue template, including all check queries, severities, and remediation hints.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_id": {
+        "type": "string",
+        "description": "Template ID or name"
+      }
+    },
+    "required": ["template_id"]
+  }
+}
+```
+
+---
+
+### 3.8 `run_issue_template`
+Executes all checks in a named diagnostic template against the active `LogSession` using off-heap SIMD/RE2J search and returns a DLP-sanitized triage report with flagged rules, hit counts, sample matching lines, and remediation hints.
+
+```json
+{
+  "name": "run_issue_template",
+  "description": "Runs a diagnostic issue template against the currently open log session and returns flagged rules, hit counts, sample lines, and remediation hints.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_id": {
+        "type": "string",
+        "description": "Template ID or name to execute"
+      },
+      "max_samples": {
+        "type": "integer",
+        "default": 5,
+        "description": "Maximum sample hit lines per flagged rule (0-25)"
+      }
+    },
+    "required": ["template_id"]
   }
 }
 ```

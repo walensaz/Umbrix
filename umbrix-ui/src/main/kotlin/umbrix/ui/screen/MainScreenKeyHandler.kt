@@ -101,7 +101,7 @@ fun BindWorkstationKeyHandler(
 
                         // Settings (Ctrl+,)
                         isCtrlOrCmd && keyEvent.key == Key.Comma -> {
-                            onActiveDialogChange(ActiveDialog.Settings)
+                            onActiveDialogChange(ActiveDialog.Settings())
                             true
                         }
 

@@ -17,6 +17,7 @@ class MainScreenMenuCoordinator(
     private val tabCoordinator: MainScreenTabCoordinator,
     private val onOpenDialog: (ActiveDialog) -> Unit,
     private val onOpenSearchBar: () -> Unit,
+    private val onCheckForUpdates: () -> Unit = {},
     private val onExitRequest: () -> Unit,
     private val setStatusMessage: (String) -> Unit
 ) {
@@ -78,10 +79,12 @@ class MainScreenMenuCoordinator(
                 is MenuAction.SetViewportMode -> setStatusMessage("Viewport layout: ${action.mode.displayLabel}")
                 is MenuAction.ToggleView -> Unit
                 is MenuAction.SetTheme -> Unit
-                is MenuAction.OpenSettings -> onOpenDialog(ActiveDialog.Settings)
+                is MenuAction.OpenSettings -> onOpenDialog(ActiveDialog.Settings(action.initialCategory))
+                is MenuAction.OpenDiagnosticTemplates -> onOpenDialog(ActiveDialog.DiagnosticTemplates)
                 is MenuAction.DiagnosticReport -> tabCoordinator.generateDiagnosticReport()
                 is MenuAction.OpenLogsFolder -> umbrix.ui.util.openLogsDirectory()
                 is MenuAction.KeyboardShortcuts -> onOpenDialog(ActiveDialog.KeyboardShortcuts)
+                is MenuAction.CheckForUpdates -> onCheckForUpdates()
                 is MenuAction.About -> onOpenDialog(ActiveDialog.About)
                 is MenuAction.Exit -> onExitRequest()
             }

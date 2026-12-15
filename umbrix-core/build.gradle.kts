@@ -18,6 +18,26 @@ dependencies {
     testImplementation("org.scalameta:munit_3:1.0.4")
 }
 
+val generateVersionProperties by tasks.registering {
+    val outputDir = layout.buildDirectory.dir("generated-resources/version")
+    val appVersion = project.version.toString()
+    inputs.property("appVersion", appVersion)
+    outputs.dir(outputDir)
+    doLast {
+        val propsFile = outputDir.get().file("umbrix-version.properties").asFile
+        propsFile.parentFile.mkdirs()
+        propsFile.writeText("version=$appVersion\n", Charsets.UTF_8)
+    }
+}
+
+sourceSets {
+    main {
+        resources {
+            srcDir(generateVersionProperties)
+        }
+    }
+}
+
 tasks.named<Test>("test") {
     filter {
         // Exclude large file benchmarks from default test runs so standard testing remains fast and headless CI passes

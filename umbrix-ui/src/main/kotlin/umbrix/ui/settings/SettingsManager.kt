@@ -26,10 +26,17 @@ object SettingsManager {
     var currentSettings by mutableStateOf(loadInitialSettings())
         private set
 
+    init {
+        umbrix.core.templates.DiagnosticTemplateRepository.setSharedTeamDirectory(currentSettings.sharedTemplatesDirectory)
+    }
+
     fun updateSettings(newSettings: WorkstationSettings) {
         val previous = currentSettings
         currentSettings = newSettings
         persistSettings(newSettings)
+        if (previous.sharedTemplatesDirectory != newSettings.sharedTemplatesDirectory) {
+            umbrix.core.templates.DiagnosticTemplateRepository.setSharedTeamDirectory(newSettings.sharedTemplatesDirectory)
+        }
         if (previous.disabledPluginIds != newSettings.disabledPluginIds) {
             try {
                 for (id in newSettings.disabledPluginIds) {
@@ -158,6 +165,10 @@ object SettingsManager {
 
         var restoreSessionOnStartup = true
         var lastOpenedFiles = emptyList<String>()
+        var sharedTemplatesDirectory = ""
+        var checkForUpdatesOnStartup = true
+        var lastUpdateCheckEpochMs = 0L
+        var lastUpdateCheckEtag = ""
         var lastActiveScratchpadId: String? = null
         var disabledPluginIds = emptySet<String>()
 
@@ -224,6 +235,16 @@ object SettingsManager {
                             .filter { it.isNotEmpty() }
                             .toSet()
                     }
+                    "sharedTemplatesDirectory" -> {
+                        val rawEscapedValue = trimmed.substring(colonIdx + 1).trim().removeSurrounding("\"")
+                        sharedTemplatesDirectory = unescapeJsonString(rawEscapedValue).trim()
+                    }
+                    "checkForUpdatesOnStartup" -> checkForUpdatesOnStartup = value.toBooleanStrictOrNull() ?: true
+                    "lastUpdateCheckEpochMs" -> lastUpdateCheckEpochMs = value.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    "lastUpdateCheckEtag" -> {
+                        val rawEscapedValue = trimmed.substring(colonIdx + 1).trim().removeSurrounding("\"")
+                        lastUpdateCheckEtag = unescapeJsonString(rawEscapedValue).trim()
+                    }
                     "recentFiles" -> {
                         // Raw value keeps escaped quotes intact; only the enclosing quote pair is stripped
                         val rawEscapedValue = trimmed.substring(colonIdx + 1).trim().removeSurrounding("\"")
@@ -280,7 +301,11 @@ object SettingsManager {
             restoreSessionOnStartup = restoreSessionOnStartup,
             lastOpenedFiles = lastOpenedFiles,
             lastActiveScratchpadId = lastActiveScratchpadId,
-            disabledPluginIds = disabledPluginIds
+            disabledPluginIds = disabledPluginIds,
+            sharedTemplatesDirectory = sharedTemplatesDirectory,
+            checkForUpdatesOnStartup = checkForUpdatesOnStartup,
+            lastUpdateCheckEpochMs = lastUpdateCheckEpochMs,
+            lastUpdateCheckEtag = lastUpdateCheckEtag
         )
     }
 
@@ -327,6 +352,10 @@ object SettingsManager {
             appendLine("  \"lastActiveScratchpadId\": \"${s.lastActiveScratchpadId ?: ""}\",")
             appendLine("  \"lastOpenedFiles\": \"${escapeJsonString(s.lastOpenedFiles.joinToString(RECENT_FILES_SEPARATOR))}\",")
             appendLine("  \"disabledPluginIds\": \"${escapeJsonString(s.disabledPluginIds.joinToString(","))}\",")
+            appendLine("  \"sharedTemplatesDirectory\": \"${escapeJsonString(s.sharedTemplatesDirectory)}\",")
+            appendLine("  \"checkForUpdatesOnStartup\": ${s.checkForUpdatesOnStartup},")
+            appendLine("  \"lastUpdateCheckEpochMs\": ${s.lastUpdateCheckEpochMs},")
+            appendLine("  \"lastUpdateCheckEtag\": \"${escapeJsonString(s.lastUpdateCheckEtag)}\",")
             appendLine("  \"recentFiles\": \"${escapeJsonString(s.recentFiles.joinToString(RECENT_FILES_SEPARATOR))}\"")
             appendLine("}")
         }

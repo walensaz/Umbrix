@@ -1,0 +1,289 @@
+package umbrix.core.templates
+
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path, Paths, StandardOpenOption}
+import org.slf4j.LoggerFactory
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+
+/**
+ * Manages shareable [DiagnosticTemplate] definitions across built-in presets,
+ * user storage (`~/.umbrix/templates/`), and an optional team-shared directory.
+ */
+object DiagnosticTemplateRepository {
+
+  private val logger = LoggerFactory.getLogger(getClass)
+
+  @volatile private var customUserDirectoryOverride: Option[Path] = None
+  @volatile private var sharedTeamDirectoryPath: Option[Path] = None
+
+  /** Built-in starter diagnostic templates for immediate out-of-the-box triage. */
+  val builtInTemplates: List[DiagnosticTemplate] = List(
+    DiagnosticTemplate(
+      id = "jvm-oom-gc-triage",
+      name = "JVM OOM & GC Pressure Triage",
+      description = "Detects OutOfMemoryError variants, GC allocation failures, Metaspace exhaustion, and thread starvation.",
+      version = "1.0",
+      author = "Umbrix Built-In",
+      tags = List("jvm", "memory", "oom", "gc"),
+      source = "built-in",
+      rules = List(
+        DiagnosticRule(
+          id = "oom-error",
+          name = "OutOfMemoryError",
+          description = "Java heap, Metaspace, Direct buffer, or GC overhead OOM errors.",
+          query = "OutOfMemoryError",
+          severity = DiagnosticSeverity.Critical,
+          remediationHint = "Capture an HPROF heap dump and open it in Umbrix JVM Plugin to inspect dominator tree and leak suspects."
+        ),
+        DiagnosticRule(
+          id = "gc-overhead",
+          name = "GC Pause / Allocation Stall",
+          description = "Long GC pauses, Full GC storms, or allocation failures.",
+          query = "(Full GC|Allocation Failure|GC overhead limit exceeded|Evacuation Failure)",
+          isRegex = true,
+          severity = DiagnosticSeverity.High,
+          remediationHint = "Review heap sizing (-Xmx), allocation rate, and recent deployments introducing large object retention."
+        ),
+        DiagnosticRule(
+          id = "deadlock-or-starvation",
+          name = "Thread Deadlock / StackOverflow",
+          description = "StackOverflowError or detected JVM thread deadlocks.",
+          query = "(StackOverflowError|Found one Java-level deadlock|unable to create native thread)",
+          isRegex = true,
+          severity = DiagnosticSeverity.Critical,
+          remediationHint = "Inspect thread dumps around this timestamp for lock cycles or unbounded recursion."
+        )
+      )
+    ),
+    DiagnosticTemplate(
+      id = "network-timeout-pool-triage",
+      name = "Network Timeouts & Connection Pool Triage",
+      description = "Flags socket timeouts, connection refusals, DNS failures, and DB/HTTP connection pool exhaustion.",
+      version = "1.0",
+      author = "Umbrix Built-In",
+      tags = List("network", "timeout", "database", "pool"),
+      source = "built-in",
+      rules = List(
+        DiagnosticRule(
+          id = "socket-timeout",
+          name = "Socket / Read Timeout",
+          description = "Downstream RPC, HTTP, or database read/connect timeouts.",
+          query = "(SocketTimeoutException|Read timed out|ConnectTimeoutException|Connection timed out)",
+          isRegex = true,
+          severity = DiagnosticSeverity.High,
+          remediationHint = "Correlate with downstream latency spikes and check timeout budgets / retry amplification."
+        ),
+        DiagnosticRule(
+          id = "conn-refused-reset",
+          name = "Connection Refused / Reset",
+          description = "Broken pipes, connection resets, or refused downstream sockets.",
+          query = "(Connection refused|Connection reset|Broken pipe|NoRouteToHostException)",
+          isRegex = true,
+          severity = DiagnosticSeverity.High,
+          remediationHint = "Verify target service health, load balancer health checks, and firewall/TLS handshake status."
+        ),
+        DiagnosticRule(
+          id = "pool-exhausted",
+          name = "Connection Pool Exhaustion",
+          description = "HikariCP, Apache DBCP, or HTTP pool saturation.",
+          query = "(Connection is not available|pool exhausted|Timeout waiting for connection|HikariPool)",
+          isRegex = true,
+          severity = DiagnosticSeverity.Critical,
+          remediationHint = "Check for slow queries, unclosed connections/transactions, or undersized pool limits."
+        )
+      )
+    ),
+    DiagnosticTemplate(
+      id = "http-5xx-auth-triage",
+      name = "HTTP 5xx, Rate Limiting & Auth Triage",
+      description = "Identifies server-side 5xx responses, 429 throttling, and authentication/authorization failures.",
+      version = "1.0",
+      author = "Umbrix Built-In",
+      tags = List("http", "api", "5xx", "auth"),
+      source = "built-in",
+      rules = List(
+        DiagnosticRule(
+          id = "http-5xx",
+          name = "HTTP 5xx Server Errors",
+          description = "500, 502, 503, or 504 server error responses.",
+          query = "\\b(500|502|503|504)\\b.*(Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|HTTP|status)",
+          isRegex = true,
+          severity = DiagnosticSeverity.High,
+          remediationHint = "Inspect upstream gateway timeouts and backend exception stack traces near these timestamps."
+        ),
+        DiagnosticRule(
+          id = "http-429",
+          name = "Rate Limiting (429)",
+          description = "Too Many Requests / throttling responses.",
+          query = "(429|Too Many Requests|RateLimitExceeded|throttl)",
+          isRegex = true,
+          severity = DiagnosticSeverity.Medium,
+          remediationHint = "Check client retry backoff behavior and quota/rate-limit configurations."
+        ),
+        DiagnosticRule(
+          id = "auth-failures",
+          name = "Auth / Token Failures (401/403)",
+          description = "Expired tokens, invalid credentials, or permission denials.",
+          query = "(Unauthorized|AccessDeniedException|InvalidToken|ExpiredJwtException|401|403 Forbidden)",
+          isRegex = true,
+          severity = DiagnosticSeverity.Medium,
+          remediationHint = "Verify identity provider health, signing key rotation, and service account permissions."
+        )
+      )
+    )
+  )
+
+  def userTemplatesDirectory: Path = {
+    customUserDirectoryOverride.getOrElse {
+      val userHome = System.getProperty("user.home", ".")
+      Paths.get(userHome, ".umbrix", "templates")
+    }
+  }
+
+  /** Test hook to isolate user template storage in temporary directories. */
+  def setUserTemplatesDirectoryForTest(directory: Option[Path]): Unit = {
+    customUserDirectoryOverride = directory
+  }
+
+  def sharedTeamDirectory: Option[Path] = sharedTeamDirectoryPath
+
+  def setSharedTeamDirectory(rawPath: String): Unit = {
+    if (rawPath == null || rawPath.trim.isEmpty) {
+      sharedTeamDirectoryPath = None
+    } else {
+      sharedTeamDirectoryPath = Some(Paths.get(rawPath.trim))
+    }
+  }
+
+  /**
+   * Lists all available templates in precedence order:
+   * built-in defaults -> shared team directory -> user directory (highest priority by ID).
+   */
+  def listTemplates(): List[DiagnosticTemplate] = {
+    val byId = mutable.LinkedHashMap.empty[String, DiagnosticTemplate]
+    builtInTemplates.foreach(t => byId.put(t.id, t))
+    sharedTeamDirectoryPath.foreach { dir =>
+      loadTemplatesFromDirectory(dir, sourceLabel = s"shared:${dir.toString}").foreach(t => byId.put(t.id, t))
+    }
+    loadTemplatesFromDirectory(userTemplatesDirectory, sourceLabel = "user").foreach(t => byId.put(t.id, t))
+    byId.values.toList
+  }
+
+  def listTemplatesJava(): java.util.List[DiagnosticTemplate] = {
+    listTemplates().asJava
+  }
+
+  def findTemplateById(id: String): Option[DiagnosticTemplate] = {
+    if (id == null || id.trim.isEmpty) {
+      None
+    } else {
+      val target = id.trim
+      listTemplates().find(t => t.id.equalsIgnoreCase(target) || t.name.equalsIgnoreCase(target))
+    }
+  }
+
+  /**
+   * Persists a template as a portable `.json` file inside the user templates directory.
+   */
+  def saveUserTemplate(template: DiagnosticTemplate): Path = {
+    val dir = userTemplatesDirectory
+    if (!Files.exists(dir)) {
+      Files.createDirectories(dir)
+    }
+    val safeFileName = sanitizeFileName(template.id) + ".json"
+    val targetPath = dir.resolve(safeFileName)
+    val json = DiagnosticTemplateJson.toJson(template.copy(source = "user"))
+    Files.writeString(
+      targetPath,
+      json,
+      StandardCharsets.UTF_8,
+      StandardOpenOption.CREATE,
+      StandardOpenOption.TRUNCATE_EXISTING
+    )
+    targetPath
+  }
+
+  /** Deletes a user-saved template by ID (built-in templates cannot be deleted). */
+  def deleteUserTemplate(id: String): Boolean = {
+    val safeFileName = sanitizeFileName(id) + ".json"
+    val targetPath = userTemplatesDirectory.resolve(safeFileName)
+    if (Files.exists(targetPath) && Files.isRegularFile(targetPath)) {
+      Files.deleteIfExists(targetPath)
+    } else {
+      false
+    }
+  }
+
+  /** Imports a template from an external JSON file and saves it to the user templates directory. */
+  def importTemplateFromFile(sourceFile: Path): Either[String, DiagnosticTemplate] = {
+    try {
+      val rawJson = Files.readString(sourceFile, StandardCharsets.UTF_8)
+      DiagnosticTemplateJson.fromJson(rawJson, source = "user").map { template =>
+        saveUserTemplate(template)
+        template
+      }
+    } catch {
+      case err: Throwable =>
+        Left(s"Failed to import template from ${sourceFile.toString}: ${err.getMessage}")
+    }
+  }
+
+  /** Exports a template to a standalone JSON file for team sharing. */
+  def exportTemplateToFile(template: DiagnosticTemplate, destinationFile: Path): Either[String, Path] = {
+    try {
+      val parent = destinationFile.getParent
+      if (parent != null && !Files.exists(parent)) {
+        Files.createDirectories(parent)
+      }
+      Files.writeString(
+        destinationFile,
+        DiagnosticTemplateJson.toJson(template),
+        StandardCharsets.UTF_8,
+        StandardOpenOption.CREATE,
+        StandardOpenOption.TRUNCATE_EXISTING
+      )
+      Right(destinationFile)
+    } catch {
+      case err: Throwable =>
+        Left(s"Failed to export template to ${destinationFile.toString}: ${err.getMessage}")
+    }
+  }
+
+  private def loadTemplatesFromDirectory(dir: Path, sourceLabel: String): List[DiagnosticTemplate] = {
+    if (!Files.exists(dir) || !Files.isDirectory(dir)) {
+      Nil
+    } else {
+      val stream = Files.list(dir)
+      try {
+        val jsonFiles = stream.iterator().asScala
+          .filter(p => Files.isRegularFile(p) && p.getFileName.toString.toLowerCase.endsWith(".json"))
+          .toList
+          .sortBy(_.getFileName.toString.toLowerCase)
+
+        jsonFiles.flatMap { path =>
+          try {
+            val content = Files.readString(path, StandardCharsets.UTF_8)
+            DiagnosticTemplateJson.fromJson(content, source = sourceLabel) match {
+              case Right(template) => Some(template)
+              case Left(errorMsg) =>
+                logger.warn("Skipping invalid diagnostic template {}: {}", path, errorMsg)
+                None
+            }
+          } catch {
+            case err: Throwable =>
+              logger.warn("Failed reading diagnostic template {}: {}", path, err.getMessage)
+              None
+          }
+        }
+      } finally {
+        stream.close()
+      }
+    }
+  }
+
+  private def sanitizeFileName(rawId: String): String = {
+    val cleaned = rawId.trim.replaceAll("[^a-zA-Z0-9._-]", "_")
+    if (cleaned.isEmpty) "template" else cleaned
+  }
+}

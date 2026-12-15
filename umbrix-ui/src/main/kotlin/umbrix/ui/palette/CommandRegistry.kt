@@ -43,6 +43,8 @@ data class CommandExecutionContext(
     val onExpandAllEvents: (() -> Unit)? = null,
     val onCollapseAllEvents: (() -> Unit)? = null,
     val onToggleAiAssistant: (() -> Unit)? = null,
+    val onOpenDiagnosticTemplates: (() -> Unit)? = null,
+    val onCheckForUpdates: (() -> Unit)? = null,
     val onShowRawRecords: (() -> Unit)? = null
 )
 

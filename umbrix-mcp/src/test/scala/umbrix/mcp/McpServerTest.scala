@@ -49,7 +49,7 @@ class McpServerTest extends FunSuite {
 
   test("ForensicToolRegistry list tools and execute without session returns graceful error") {
     val registry = new ForensicToolRegistry(() => None)
-    assertEquals(registry.definitions.size, 5)
+    assertEquals(registry.definitions.size, 8)
 
     val res = registry.executeTool("search_logs", Map("query" -> "error"))
     assert(res.isError)

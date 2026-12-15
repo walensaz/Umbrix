@@ -361,7 +361,7 @@ fun ViewportTextRow(
                 val badgeText = if (virtualExpansionLines != null && virtualExpansionLines.isNotEmpty()) {
                     "[+${virtualExpansionLines.size} lines]"
                 } else {
-                    "[+${eventSpan - 1} frames]"
+                    "[+${eventSpan - 1} lines]"
                 }
                 Text(
                     text = badgeText,

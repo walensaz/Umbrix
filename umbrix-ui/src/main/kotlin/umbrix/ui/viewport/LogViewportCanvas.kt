@@ -111,7 +111,10 @@ fun LogViewportCanvas(
         val searchResult = tab?.searchResult
         val isBookmarkFilteredMode = tab?.isBookmarkFilterActive == true && (tab.bookmarkManager.bookmarks.isNotEmpty())
         val isSearchFilteredMode = tab?.isFilteredView == true && searchResult != null && !isBookmarkFilteredMode
-        val isFilteredMode = isBookmarkFilteredMode || isSearchFilteredMode
+        val isGroupByTimestampActive = tab?.isGroupByTimestampActive == true
+        val isFullEventSearchMode = tab?.isFullEventSearchMode == true
+        val isGroupedHeadersMode = isGroupByTimestampActive && !isBookmarkFilteredMode && !isSearchFilteredMode
+        val isFilteredMode = isBookmarkFilteredMode || isSearchFilteredMode || isGroupedHeadersMode
         val isTemporalFocusActive = tab?.isTemporalFocusActive == true
         val isPureTemporalMode = isTemporalFocusActive && !isFilteredMode
 
@@ -133,19 +136,56 @@ fun LogViewportCanvas(
             searchResult,
             isTemporalFocusActive,
             tab?.temporalFocusStartLine,
-            tab?.temporalFocusEndLine
+            tab?.temporalFocusEndLine,
+            isFullEventSearchMode,
+            isGroupByTimestampActive,
+            session?.isClassifierComplete()
         ) {
             if (searchResult == null) null
-            else if (isTemporalFocusActive && tab != null) {
-                val rangeBitmap = org.roaringbitmap.longlong.Roaring64NavigableMap()
-                rangeBitmap.addRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine + 1L)
-                val copy = org.roaringbitmap.longlong.Roaring64NavigableMap()
-                copy.or(searchResult.matchingLines())
-                copy.and(rangeBitmap)
-                copy
-            } else {
-                searchResult.matchingLines()
+            else {
+                val baseBitmap = if (isTemporalFocusActive && tab != null) {
+                    val rangeBitmap = org.roaringbitmap.longlong.Roaring64NavigableMap()
+                    rangeBitmap.addRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine + 1L)
+                    val copy = org.roaringbitmap.longlong.Roaring64NavigableMap()
+                    copy.or(searchResult.matchingLines())
+                    copy.and(rangeBitmap)
+                    copy
+                } else {
+                    searchResult.matchingLines()
+                }
+                if (session != null && isFullEventSearchMode) {
+                    session.eventClassifier().expandMatchesToFullEvents(baseBitmap)
+                } else if (session != null && isGroupByTimestampActive) {
+                    // Collapse matched lines to their unique timestamped event headers so each event renders once
+                    val headersOnly = org.roaringbitmap.longlong.Roaring64NavigableMap()
+                    val classifier = session.eventClassifier()
+                    val iter = baseBitmap.longIterator
+                    while (iter.hasNext()) {
+                        headersOnly.addLong(classifier.parentEventForLine(iter.next()))
+                    }
+                    headersOnly
+                } else {
+                    baseBitmap
+                }
             }
+        }
+
+        val groupedHeadersView: FilteredLineView? = remember(
+            session,
+            isGroupedHeadersMode,
+            isTemporalFocusActive,
+            tab?.temporalFocusStartLine,
+            tab?.temporalFocusEndLine,
+            session?.isClassifierComplete(),
+            tab?.liveTotalLines
+        ) {
+            if (isGroupedHeadersMode && session != null) {
+                if (isTemporalFocusActive && tab != null) {
+                    session.createEventHeadersView(tab.temporalFocusStartLine, tab.temporalFocusEndLine)
+                } else {
+                    session.createEventHeadersView()
+                }
+            } else null
         }
 
         val filteredView: FilteredLineView? = if (isFilteredMode && session != null) {
@@ -153,6 +193,8 @@ fun LogViewportCanvas(
                 session.createFilteredView(bookmarkBitmap)
             } else if (isSearchFilteredMode && effectiveSearchBitmap != null) {
                 session.createFilteredView(effectiveSearchBitmap)
+            } else if (isGroupedHeadersMode) {
+                groupedHeadersView
             } else null
         } else null
 
@@ -447,7 +489,7 @@ fun LogViewportCanvas(
                                         editorFontFamily = editorFontFamily,
                                         fontFeatureSettings = fontFeatureSettings,
                                         isFullWrap = isFullWrap,
-                                        isExpandable = isExpandable,
+                                        isExpandable = isExpandable || isGroupByTimestampActive,
                                         showWhitespace = showWhitespace,
                                         onContextMenuOpen = onContextMenuOpenRemembered,
                                         onTextLayoutResult = onTextLayoutResultRemembered,

@@ -179,11 +179,11 @@ Umbrix follows the **Ports & Adapters (Hexagonal)** pattern combined with **Func
     - Fixed 20px rows with horizontal scrolling enabled.
     - Zero multi-line expansion or soft wrapping, achieving maximum throughput (60–120 FPS continuous scrolling).
     - Safety clamped at 4,096 characters per line to eliminate GPU layout penalties.
-  - **Expandable Mode (Default Workstation Mode):**
-    - Multi-line stack trace / causal log aggregation powered by the background `EventBoundaryClassifier`.
-    - Lines identified as parent event headers (`session.eventClassifier().isEventHeader(line)`) with continuations (`eventLineSpan > 1`) display an interactive gutter chevron (`▶` collapsed, `▼` expanded).
-    - Collapsed events display a lightweight `[+N frames]` badge next to the header line.
-    - Clicking the chevron or using Command Palette toggles inline expansion of continuation frames inside a themed, elevated border container (`colors.border`, `colors.surfaceElevated`).
+  - **Expandable Mode & Timestamp Grouping (Default Workstation Mode):**
+    - Multi-line stack trace, JSON/XML/SQL payload, and timestamped log aggregation powered by `EventBoundaryClassifier` and `FusedStreamingIndexer`: when a file has a detected timestamp format, any line without a leading timestamp is classified off-heap as a continuation of its enclosing timestamped event (preserving the SIMD POPCNT fast path on clean logs).
+    - Lines identified as parent event headers (`session.eventClassifier().isEventHeader(line)`) with continuations (`eventLineSpan > 1`) display an interactive gutter chevron (`▶` collapsed, `▼` expanded) and a `[+N lines]` badge.
+    - **Collapse/Group by Timestamp (`⊞ Group by Time`) & Full-Event Search (`≡ Full Event`):** `EventBoundaryClassifier.eventHeadersBitmap` enables O(1) collapsed browsing over event headers only, while `EventBoundaryClassifier.expandMatchesToFullEvents` / `LogSession.expandSearchResultToFullEvents` expands any matched physical line in filtered search views to display its complete multi-line timestamped log instance.
+    - Clicking the chevron or using Command Palette toggles inline expansion of continuation lines inside a themed, elevated border container (`colors.border`, `colors.surfaceElevated`).
   - **Full Wrap Mode:**
     - Eliminates horizontal truncation by dynamically soft-wrapping lines to the visible viewport canvas width (`softWrap = true`, `maxLines = Int.MAX_VALUE`, `heightIn(min = rowHeightDp)`).
     - Horizontal scrollbar is suppressed and viewport width expands to fit the available window.
@@ -318,10 +318,12 @@ Umbrix follows the **Ports & Adapters (Hexagonal)** pattern combined with **Func
 - **Foundation Composable (`UmbrixModalCard`):** Unified modal container encapsulating a 70% black scrim (`0xB3000000`), animated scale/fade transitions (`scaleIn(0.95 -> 1.0) + fadeIn` over 150ms / `scaleOut(1.0 -> 0.95) + fadeOut` over 100ms), 12dp rounded card corners, 24dp elevation drop shadows, standard header with close `✕`, customizable action button row, scrollable body support, and strict focus trapping.
 - **Refactored Dialogs:** `GoToTimestampDialog` (superseding legacy `GoToLineDialog` as the unified dual-mode line & wall-clock jump overlay) and `SettingsDialog` refactored to wrap `UmbrixModalCard`, eliminating redundant scrim code and binding all colors directly to reactive `UmbrixTheme.colors` tokens.
 - **New Dialog Implementations:**
-  - `AboutDialog`: Workstation introspection modal displaying hardware SIMD vector width (AVX-512 / AVX2 / NEON), Azul OpenJDK 25 LTS runtime, JVM memory footprint, and OS architecture.
+  - `AboutDialog`: Workstation introspection modal displaying build-generated `AppVersion.current()`, hardware SIMD vector width (AVX-512 / AVX2 / NEON), Azul OpenJDK 25 LTS runtime, OS architecture, and an inline **Check for Updates** action.
+  - `UpdateAvailableDialog`: Compact GitHub Releases notification modal displaying version transition (`vCurrent → vLatest`), scrollable **What's New** changelog highlights, **Open Release Page ↗**, **Later**, and **Do Not Show Again** (disables 24h automatic startup checks; manual checks remain available under `Help → Check for Updates...`, `AboutDialog`, Settings, and Command Palette).
+  - `DiagnosticTemplatesDialog`: Shareable JSON triage template manager and runner with built-in `? How It Works` guide, shared team folder selector, import/export/copy JSON, and 1-click viewport filtering (accessible from Hamburger Menu `🩺 Diagnostic Templates...`, Command Palette, and Settings → Diagnostics & Support).
   - `KeyboardShortcutsDialog`: Searchable keymap cheatsheet organized by functional categories (Navigation, Search, File, View, General) with styled monospace keychips.
   - `ExportSubFileDialog`: Forensic log extractor allowing investigators to specify 64-bit line slices ($L_{\text{start}}$ to $L_{\text{end}}$), with real-time linear byte payload estimation and path targeting.
-- **Dispatching & Hotkeys:** Integrated into `MenuAction` (`ExportSubFile`, `KeyboardShortcuts`, `About`, `OpenSettings`), `HamburgerMenuContent`, `IntegratedTitleBar`, and `UmbrixMainScreen` with global keyboard accelerators (`Ctrl+G`, `Ctrl+Shift+S`, `F1`, `Ctrl+,`).
+- **Dispatching & Hotkeys:** Integrated into `MenuAction` (`ExportSubFile`, `OpenDiagnosticTemplates`, `CheckForUpdates`, `KeyboardShortcuts`, `About`, `OpenSettings`), `HamburgerMenuContent`, `IntegratedTitleBar`, and `UmbrixMainScreen` with global keyboard accelerators (`Ctrl+G`, `Ctrl+Shift+S`, `F1`, `Ctrl+,`).
 - **Invariants:** 100% Zero Heap Ingestion — line slices export via DMA / `FileChannel` without loading raw log strings into the JVM Garbage Collector heap; dialog state is purely coordinate-driven.
 
 ### 3.15 Settings Expansion & Atomic Disk Persistence (UI Overhaul Phase 6)
@@ -423,8 +425,8 @@ Implemented across `:umbrix-plugin-api`, `:umbrix-plugin-ui-api`, `:umbrix-index
   - Multi-pane workstation dock host rendering both `ComposeDockView` composables and high-performance `SkiaCanvasDockView` custom GPU canvas surfaces, with auto-docking companion views on format match (`FormatProbeResult.companionDockViewId`).
 - **Custom Query Functions (`QueryAst.CustomFunction`):**
   - Extends `QueryParser` with `fn:<name>(<args>)` syntax, dispatching directly to registered plugin `QueryFunction` instances returning compressed 64-bit `Roaring64NavigableMap` bitsets.
-- **Dynamic MCP Tool Exposure & DLP Governance:**
-  - `ForensicToolRegistry` dynamically enumerates and dispatches to registered `McpToolProvider` implementations, wrapping execution in 15s asynchronous timeouts and client-side `DlpSanitizer` secret redaction.
+- **Dynamic MCP Tool Exposure, Diagnostic Issue Templates & DLP Governance:**
+  - `ForensicToolRegistry` exposes 8 built-in tools (including `list_issue_templates`, `get_issue_template`, and `run_issue_template` backed by `umbrix.core.templates.{DiagnosticTemplateRepository, DiagnosticTemplateEngine}` for shareable JSON triage checklists stored in `~/.umbrix/templates/` and optional shared team directories) and dynamically enumerates/dispatches to registered `McpToolProvider` implementations, wrapping execution in 15s asynchronous timeouts and client-side `DlpSanitizer` secret redaction.
 - **Fault Supervision & Circuit Breaker (`PluginFaultSupervisor`):**
   - Guards all third-party invocations against unhandled exceptions and infinite loops.
   - Automatically trips faulty plugins after 3 consecutive errors, logging structured forensic error reports and falling back gracefully without terminating the workstation.
@@ -489,7 +491,7 @@ Implemented in `umbrix.ui.contextmenu.LogViewportContextMenu` and `LogViewportCa
   - `DockLayoutHost.kt`, `DockPaneView.kt`, and `DetachedWindowManager.kt` refactored to consume `@Immutable` `DockViewportCallbacks`, eliminating 20+ forwarded lambdas across recursive tree levels. Tab context menus extracted to `DockTabContextMenu.kt`.
   - `InvestigationTimelineCanvas.kt` decomposed with `TimelineEventCard.kt` (`TimelineBatchOperationsBar` + `TimelineEventCard`) down to <210 lines.
   - `CommandPaletteDialog.kt` decomposed into `CommandPaletteComponents.kt` (<260 lines).
-  - `SettingsDialog.kt` decomposed into 8 category tabs in `umbrix.ui.dialog.settings` (`GeneralSettingsTab.kt`, `AppearanceSettingsTab.kt`, `FontsSettingsTab.kt`, `ViewSettingsTab.kt`, `LanguagesSettingsTab.kt`, `PerformanceSettingsTab.kt`, `AiMcpSettingsTab.kt`, `PluginsSettingsTab.kt`).
+  - `SettingsDialog.kt` decomposed into 9 category tabs in `umbrix.ui.dialog.settings` (`GeneralSettingsTab.kt`, `AppearanceSettingsTab.kt`, `FontsSettingsTab.kt`, `ViewSettingsTab.kt`, `LanguagesSettingsTab.kt`, `PerformanceSettingsTab.kt`, `AiMcpSettingsTab.kt`, `PluginsSettingsTab.kt`, `DiagnosticsSettingsTab.kt`).
   - `LogViewportCanvas.kt` split into `ViewportCoordinateMapper.kt` (Kotlin inline value types `VirtualRowIndex`/`PhysicalLine` with `-1L` sentinels and `OnRowTextLayout`), `ViewportGutter.kt` (line numbers, bookmarks, latency dots, folding chevrons), `ViewportTextRow.kt` (token shaping, search highlight pills, multi-line continuations), `ViewportGestureHandler.kt` (drag selections, `SelectionEdgeScroll.advanceVertical`), and `ViewportInputModifiers.kt` (`Modifier.viewportScrollAndKeyInput` attached outside `pointerInput(Unit)` so recompositions always supply fresh viewport dimensions). Zero-allocation bookmark bitmap caching via `BookmarkManager.generation`, `derivedStateOf`, and row `key(physicalLine, rowIndex)`.
   - `LogSession.scala` indexing progress/status formatting extracted to `SessionStatusFormatter.scala`.
   - `CommandRegistry.kt` decomposed into `FileCommands.kt`, `NavigationCommands.kt`, `ViewCommands.kt`, and `ToolCommands.kt`.
@@ -561,9 +563,9 @@ Implemented in `umbrix.ui.docking`:
      - US / European Date Formats (`MM/dd/yyyy HH:mm:ss`, `dd/MM/yyyy HH:mm:ss`).
    - 10-Digit Epoch False-Positive Protection: Guarded Unix epoch parser with strict numeric boundaries and reasonable epoch timestamp sanity limits ($[2010, 2038]$), preventing 10-digit payload data or random numbers from generating false 100-year temporal spans.
    - Single-Day Scrubber Badge: `TemporalRangeScrubber` detects when the total file span is within a single calendar day (<24 hours) and displays `Single Day (Duration: Xh Ym)` alongside clean Time-of-Day boundary labels.
-3. **Themed Scratchpad Editor (`ScratchpadEditorCanvas`):**
+3. **Themed Scratchpad Editor (`ScratchpadEditorCanvas`, `ScratchpadLineNumberMapper`):**
    - Full synchronization with `UmbrixThemeSpec` across all 10 theme presets (IntelliJ Dark, Cyberpunk 2077, Nord Deep Blue, Monokai Pro, Gruvbox Dark, Obsidian Void, Dracula Vampire, Solarized Dark, GitHub Dark, Carbon Emerald).
-   - Custom gutter rendering line numbers matching `surfaceGutter`, `gutterLineNormal`, and `gutterBorder`.
+   - Custom gutter rendering line numbers matching `surfaceGutter`, `gutterLineNormal`, and `gutterBorder`, hosted inside a single shared `verticalScroll` container with `ScratchpadLineNumberMapper` normalizing `\r\n`/`\r` line endings on paste and aligning gutter rows to `TextLayoutResult` soft-wrapped visual lines.
    - Syntax coloring for log levels (`[ERROR]`, `[WARN]`, `[INFO]`, `[DEBUG]`, `[TRACE]`) and configurable editor typography via `UmbrixFonts`.
 4. **Application Branding & Custom Monogram (`UmbrixIcon`):**
    - Dark dual-tone monogram badge (matte slate-indigo `#424B66` transitioning through teal into mint/cyan `#98F1D2` "U") on a dark charcoal squircle with a chamfered border rim and smooth alpha transparency.
@@ -590,7 +592,7 @@ Implemented in `umbrix-app/build.gradle.kts`, `SingleInstanceCoordinator.kt`, an
 - **Stripped Azul OpenJDK 25 Runtime (`createMinRuntime`):**
   - Synthesizes a dedicated minimal modular JRE via `jlink` (`--compress zip-6`, `--strip-debug`, `--no-man-pages`, `--no-header-files`).
   - Runtime image stripped from 380MB down to 85.3 MB uncompressed.
-  - Bundles mandatory platform modules: `jdk.incubator.vector` (AVX-512 vector pipelines), `java.desktop` (AWT/Skia hardware rendering), `java.net.http`, `jdk.httpserver` (embedded MCP server), `jdk.unsupported` (`Unsafe` internal stubs required by fastutil/RoaringBitmap), and `jdk.crypto.mscapi` (Windows TLS keystore).
+  - Bundles mandatory platform modules: `jdk.incubator.vector` (AVX-512 vector pipelines), `java.desktop` (AWT/Skia hardware rendering), `java.management` + `jdk.management` (`com.sun.management.OperatingSystemMXBean` / `UnixOperatingSystemMXBean` required by VFS and `:umbrix-plugin-jvm`), `java.net.http`, `jdk.httpserver` (embedded MCP server), `jdk.unsupported` (`Unsafe` internal stubs required by fastutil/RoaringBitmap), `java.sql`, `java.xml`, `jdk.zipfs`, and `jdk.crypto.mscapi` (Windows TLS keystore).
 - **Standalone Native Application Image (`createAppImage`):**
   - Generates cross-platform desktop application bundles via JDK 25 `jpackage --type app-image`.
   - On Windows: outputs `Umbrix.exe` + bundled `runtime/` + multi-frame `umbrix.ico` dock asset.

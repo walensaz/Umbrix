@@ -92,6 +92,7 @@ val createMinRuntime by tasks.registering {
             "java.sql",
             "java.xml",
             "jdk.httpserver",
+            "jdk.management",
             "jdk.unsupported",
             "jdk.incubator.vector",
             "jdk.charsets",

@@ -7,6 +7,7 @@ import umbrix.ui.bookmarks.BookmarkManagerDialog
 import umbrix.ui.dialog.AboutDialog
 import umbrix.ui.dialog.ActiveDialog
 import umbrix.ui.dialog.ConfirmFormatOpenDialog
+import umbrix.ui.dialog.DiagnosticTemplatesDialog
 import umbrix.ui.dialog.ExportSubFileDialog
 import umbrix.ui.dialog.FormatOpenPolicy
 import umbrix.ui.dialog.GoToTimestampDialog
@@ -15,6 +16,7 @@ import umbrix.ui.palette.CommandExecutionContext
 import umbrix.ui.palette.CommandPaletteDialog
 import umbrix.ui.dialog.RenameScratchpadDialog
 import umbrix.ui.dialog.SettingsDialog
+import umbrix.ui.dialog.UpdateAvailableDialog
 import umbrix.ui.scratchpad.ScratchpadManagerDialog
 import umbrix.ui.settings.SettingsManager
 import umbrix.ui.timeline.EventTag
@@ -39,7 +41,8 @@ fun MainScreenModalHost(
     onSetSearchBarVisible: (Boolean) -> Unit,
     onIncrementSearchFocusTrigger: () -> Unit,
     isAiAssistantOpen: Boolean,
-    onSetAiAssistantOpen: (Boolean) -> Unit
+    onSetAiAssistantOpen: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit = {}
 ) {
     val currentTab = tabCoordinator.currentTab()
     val activeSession = tabCoordinator.activeSession()
@@ -78,8 +81,22 @@ fun MainScreenModalHost(
         is ActiveDialog.Settings -> {
             SettingsDialog(
                 initialSettings = SettingsManager.currentSettings,
+                initialCategory = activeDialog.initialCategory,
                 onSaveSettings = { updatedSettings ->
                     SettingsManager.updateSettings(updatedSettings)
+                },
+                onOpenDiagnosticTemplates = {
+                    onActiveDialogChange(ActiveDialog.DiagnosticTemplates)
+                },
+                onGenerateDiagnosticReport = {
+                    tabCoordinator.generateDiagnosticReport()
+                },
+                onOpenLogsFolder = {
+                    umbrix.ui.util.openLogsDirectory()
+                },
+                onCheckForUpdates = {
+                    onActiveDialogChange(ActiveDialog.None)
+                    onCheckForUpdates()
                 },
                 onDismiss = { onActiveDialogChange(ActiveDialog.None) }
             )
@@ -87,6 +104,9 @@ fun MainScreenModalHost(
 
         is ActiveDialog.About -> {
             AboutDialog(
+                onUpdateAvailableFound = { releaseInfo ->
+                    onActiveDialogChange(ActiveDialog.UpdateAvailable(releaseInfo))
+                },
                 onDismiss = { onActiveDialogChange(ActiveDialog.None) }
             )
         }
@@ -163,7 +183,7 @@ fun MainScreenModalHost(
                     onNavigateAnomaly = { forward ->
                         tabCoordinator.navigateAnomaly(forward)
                     },
-                    onOpenSettings = { onActiveDialogChange(ActiveDialog.Settings) },
+                    onOpenSettings = { onActiveDialogChange(ActiveDialog.Settings()) },
                     onOpenShortcuts = { onActiveDialogChange(ActiveDialog.KeyboardShortcuts) },
                     onOpenAbout = { onActiveDialogChange(ActiveDialog.About) },
                     onCaptureDiagnosticReport = { tabCoordinator.generateDiagnosticReport() },
@@ -199,6 +219,8 @@ fun MainScreenModalHost(
                         ToastManager.info("Collapsed all multi-line events in active tab")
                     },
                     onToggleAiAssistant = { onSetAiAssistantOpen(!isAiAssistantOpen) },
+                    onOpenDiagnosticTemplates = { onActiveDialogChange(ActiveDialog.DiagnosticTemplates) },
+                    onCheckForUpdates = onCheckForUpdates,
                     onShowRawRecords = if (currentTab?.session != null && currentTab.customDockView != null) {
                         { tabCoordinator.showRawRecordsForActiveSession() }
                     } else null
@@ -305,6 +327,48 @@ fun MainScreenModalHost(
                     val targetAsNewTab = activeDialog.asNewTab
                     onActiveDialogChange(ActiveDialog.None)
                     tabCoordinator.loadLogFile(targetPath, targetAsNewTab, FormatOpenPolicy.FORCE_PLAIN_LOG)
+                },
+                onDismiss = { onActiveDialogChange(ActiveDialog.None) }
+            )
+        }
+
+        is ActiveDialog.DiagnosticTemplates -> {
+            DiagnosticTemplatesDialog(
+                activeSession = activeSession,
+                onApplyFilterBitmap = { label, matchingLines ->
+                    currentTab?.let { tab ->
+                        val syntheticResult = umbrix.core.search.SearchResult(
+                            matchingLines,
+                            matchingLines.longCardinality,
+                            0L,
+                            true
+                        )
+                        tab.rawSearchResult = syntheticResult
+                        tab.searchResult = if (tab.isTemporalFocusActive) {
+                            syntheticResult.constrainToRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine)
+                        } else {
+                            syntheticResult
+                        }
+                        tab.activeSearchQuery = label
+                        tab.isFilteredView = true
+                        tab.isBookmarkFilterActive = false
+                        tab.topVisibleLine = 0L
+                        tab.subLineScrollOffsetPx = 0f
+                        ToastManager.info("Filtered log via $label (${matchingLines.longCardinality} lines)")
+                    }
+                },
+                onDismiss = { onActiveDialogChange(ActiveDialog.None) }
+            )
+        }
+
+        is ActiveDialog.UpdateAvailable -> {
+            UpdateAvailableDialog(
+                releaseInfo = activeDialog.releaseInfo,
+                onDisableAutoChecks = {
+                    SettingsManager.updateSettings(
+                        SettingsManager.currentSettings.copy(checkForUpdatesOnStartup = false)
+                    )
+                    ToastManager.info("Automatic update checks turned off. Check manually anytime under Help → Check for Updates.")
                 },
                 onDismiss = { onActiveDialogChange(ActiveDialog.None) }
             )

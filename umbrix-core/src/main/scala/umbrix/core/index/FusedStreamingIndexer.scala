@@ -217,28 +217,41 @@ object FusedStreamingIndexer {
     nextLineStartOffset: Long,
     remainingInChunk: Long,
     fileSize: Long,
+    detectedFormat: Int,
     channel: FileChannel,
     storageReader: LogStorageReader
   ): Boolean = {
-    val firstByte: Byte = if (remainingInChunk > 0L) {
-      chunkSlice.get(ValueLayout.JAVA_BYTE, nextLineRelOffset)
-    } else {
-      readSliceFromFile(storageReader, channel, nextLineStartOffset, 1L).get(ValueLayout.JAVA_BYTE, 0L)
-    }
-
-    if (firstByte != '\t'.toByte && firstByte != ' '.toByte &&
-        firstByte != 'a'.toByte && firstByte != '.'.toByte &&
-        firstByte != 'C'.toByte && firstByte != 'S'.toByte) {
-      false
-    } else if (remainingInChunk >= 12L) {
-      !EventBoundaryClassifier.isEventHeaderPrefix(chunkSlice, nextLineRelOffset, remainingInChunk)
-    } else {
-      val remainingInFile = fileSize - nextLineStartOffset
-      if (remainingInFile <= 0L) {
+    if (detectedFormat != TemporalCheckpointTable.FormatUnknown) {
+      val requiredBytes: Long = math.min(64L, fileSize - nextLineStartOffset)
+      if (requiredBytes <= 0L) {
         false
+      } else if (remainingInChunk >= requiredBytes) {
+        !EventBoundaryClassifier.isTimestampedEventHeader(chunkSlice, nextLineRelOffset, remainingInChunk, detectedFormat)
       } else {
-        val edgeSlice = readSliceFromFile(storageReader, channel, nextLineStartOffset, remainingInFile.min(12L))
-        !EventBoundaryClassifier.isEventHeaderPrefix(edgeSlice, 0L, edgeSlice.byteSize())
+        val edgeSlice = readSliceFromFile(storageReader, channel, nextLineStartOffset, requiredBytes)
+        !EventBoundaryClassifier.isTimestampedEventHeader(edgeSlice, 0L, edgeSlice.byteSize(), detectedFormat)
+      }
+    } else {
+      val firstByte: Byte = if (remainingInChunk > 0L) {
+        chunkSlice.get(ValueLayout.JAVA_BYTE, nextLineRelOffset)
+      } else {
+        readSliceFromFile(storageReader, channel, nextLineStartOffset, 1L).get(ValueLayout.JAVA_BYTE, 0L)
+      }
+
+      if (firstByte != '\t'.toByte && firstByte != ' '.toByte &&
+          firstByte != 'a'.toByte && firstByte != '.'.toByte &&
+          firstByte != 'C'.toByte && firstByte != 'S'.toByte) {
+        false
+      } else if (remainingInChunk >= 12L) {
+        !EventBoundaryClassifier.isEventHeaderPrefix(chunkSlice, nextLineRelOffset, remainingInChunk)
+      } else {
+        val remainingInFile = fileSize - nextLineStartOffset
+        if (remainingInFile <= 0L) {
+          false
+        } else {
+          val edgeSlice = readSliceFromFile(storageReader, channel, nextLineStartOffset, remainingInFile.min(12L))
+          !EventBoundaryClassifier.isEventHeaderPrefix(edgeSlice, 0L, edgeSlice.byteSize())
+        }
       }
     }
   }
@@ -277,7 +290,7 @@ object FusedStreamingIndexer {
         )
       }
 
-      if (checkContinuationLine(chunkSlice, nextLineRelOffset, nextLineStartOffset, remainingInChunk, fileSize, channel, storageReader)) {
+      if (checkContinuationLine(chunkSlice, nextLineRelOffset, nextLineStartOffset, remainingInChunk, fileSize, state.detectedTemporalFormat, channel, storageReader)) {
         state.recordContinuation(currentLine)
       } else {
         state.flushContinuationRun()
@@ -325,13 +338,32 @@ object FusedStreamingIndexer {
             currentByteOffset + 1L,
             nativeByteOrder
           )
-          val isWhitespaceOrControl: VectorMask[java.lang.Byte] =
-            nextByteChunk.compare(VectorOperators.ULE, 0x20.toByte)
-          val isContinuationChar: VectorMask[java.lang.Byte] = isWhitespaceOrControl
-            .or(nextByteChunk.eq('a'.toByte))
-            .or(nextByteChunk.eq('.'.toByte))
-            .or(nextByteChunk.eq('C'.toByte))
-            .or(nextByteChunk.eq('S'.toByte))
+          val isContinuationChar: VectorMask[java.lang.Byte] = {
+            val detectedFmt: Int = state.detectedTemporalFormat
+            if (detectedFmt == TemporalCheckpointTable.FormatIsoOrDotted ||
+                detectedFmt == TemporalCheckpointTable.FormatUsOrEurDate ||
+                detectedFmt == TemporalCheckpointTable.FormatTwoDigitYear ||
+                detectedFmt == TemporalCheckpointTable.FormatTimeOfDay ||
+                detectedFmt == TemporalCheckpointTable.FormatUnixEpoch) {
+              // Numeric-leading timestamps: any line not starting with '0'..'9' is a continuation candidate
+              nextByteChunk.compare(VectorOperators.ULT, '0'.toByte)
+                .or(nextByteChunk.compare(VectorOperators.UGT, '9'.toByte))
+            } else if (detectedFmt == TemporalCheckpointTable.FormatSyslog ||
+                       detectedFmt == TemporalCheckpointTable.FormatMonthDayTime) {
+              nextByteChunk.compare(VectorOperators.ULT, 'A'.toByte)
+                .or(nextByteChunk.compare(VectorOperators.UGT, 'Z'.toByte))
+            } else if (detectedFmt == TemporalCheckpointTable.FormatApacheClf) {
+              nextByteChunk.eq('['.toByte).not()
+            } else {
+              val isWhitespaceOrControl: VectorMask[java.lang.Byte] =
+                nextByteChunk.compare(VectorOperators.ULE, 0x20.toByte)
+              isWhitespaceOrControl
+                .or(nextByteChunk.eq('a'.toByte))
+                .or(nextByteChunk.eq('.'.toByte))
+                .or(nextByteChunk.eq('C'.toByte))
+                .or(nextByteChunk.eq('S'.toByte))
+            }
+          }
           val hasContinuationCandidate: Boolean = (nlMask & isContinuationChar.toLong) != 0L
           val matchesInVector: Int = java.lang.Long.bitCount(nlMask)
 

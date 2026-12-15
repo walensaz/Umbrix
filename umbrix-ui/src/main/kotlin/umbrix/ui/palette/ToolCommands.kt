@@ -58,6 +58,19 @@ object ToolCommands {
             )
         }
 
+        // Diagnostic Issue Templates Action
+        if (ctx.onOpenDiagnosticTemplates != null) {
+            commands.add(
+                PaletteCommand(
+                    id = "diagnostics.templates",
+                    title = "Diagnostics: Open Diagnostic Issue Templates...",
+                    category = CommandCategory.ACTIONS,
+                    keywords = listOf("diagnostic", "templates", "triage", "checklist", "issues", "share", "mcp", "rules"),
+                    action = ctx.onOpenDiagnosticTemplates
+                )
+            )
+        }
+
         // Preferences & Help Actions
         commands.add(
             PaletteCommand(
@@ -79,6 +92,17 @@ object ToolCommands {
                 action = ctx.onOpenShortcuts
             )
         )
+        if (ctx.onCheckForUpdates != null) {
+            commands.add(
+                PaletteCommand(
+                    id = "help.check_updates",
+                    title = "Help: Check for Updates...",
+                    category = CommandCategory.ACTIONS,
+                    keywords = listOf("update", "version", "release", "upgrade", "changelog", "github"),
+                    action = ctx.onCheckForUpdates
+                )
+            )
+        }
         commands.add(
             PaletteCommand(
                 id = "help.about",

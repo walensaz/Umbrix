@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.jewel.ui.Orientation
 import org.jetbrains.jewel.ui.component.Divider
@@ -50,6 +51,7 @@ import umbrix.ui.state.WorkstationKeyDispatcher
 import umbrix.ui.temporal.TemporalRangeScrubber
 import umbrix.ui.theme.UmbrixTheme
 import umbrix.ui.timeline.InvestigationTimelineManager
+import umbrix.ui.toast.ToastManager
 import umbrix.ui.toolbar.BottomStatusBar
 import umbrix.ui.util.formatNumberWithCommas
 import umbrix.ui.util.showNativeOpenFileDialog
@@ -68,6 +70,7 @@ fun UmbrixMainScreen(
     droppedFilePath: String? = null,
     onClearDroppedFilePath: () -> Unit = {},
     onActiveDocTitleChange: (String?) -> Unit = {},
+    onActiveBookmarkFilterChange: (Boolean) -> Unit = {},
     menuActions: Flow<MenuAction> = emptyFlow(),
     onExitRequest: () -> Unit = {}
 ) {
@@ -203,6 +206,90 @@ fun UmbrixMainScreen(
         umbrix.core.plugin.PluginManager.instance().setWorkspaceController(desktopWorkspaceController)
     }
 
+    fun runManualUpdateCheck() {
+        ToastManager.info("Checking GitHub Releases for updates...")
+        coroutineScope.launch {
+            val currentVersion = umbrix.core.version.AppVersion.current()
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                umbrix.core.version.UpdateChecker.checkForUpdates(
+                    currentVersion,
+                    "",
+                    umbrix.core.version.AppVersion.LatestReleaseApiUrl()
+                )
+            }
+            when (result) {
+                is umbrix.core.version.UpdateCheckResult.UpdateAvailable -> {
+                    val info = result.info()
+                    SettingsManager.updateSettings(
+                        SettingsManager.currentSettings.copy(
+                            lastUpdateCheckEpochMs = System.currentTimeMillis(),
+                            lastUpdateCheckEtag = info.etag()
+                        )
+                    )
+                    activeDialog = ActiveDialog.UpdateAvailable(info)
+                }
+                is umbrix.core.version.UpdateCheckResult.UpToDate -> {
+                    SettingsManager.updateSettings(
+                        SettingsManager.currentSettings.copy(
+                            lastUpdateCheckEpochMs = System.currentTimeMillis(),
+                            lastUpdateCheckEtag = result.etag()
+                        )
+                    )
+                    ToastManager.success("Umbrix v$currentVersion is up to date.")
+                }
+                is umbrix.core.version.UpdateCheckResult.Unavailable -> {
+                    ToastManager.warn(result.reason())
+                }
+            }
+        }
+    }
+
+    // Background automatic release version check (throttled to once every 24h; silent when offline)
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(3000L)
+        val settingsSnapshot = SettingsManager.currentSettings
+        val nowMs = System.currentTimeMillis()
+        if (umbrix.core.version.UpdateChecker.shouldRunAutomaticCheck(
+                settingsSnapshot.checkForUpdatesOnStartup,
+                settingsSnapshot.lastUpdateCheckEpochMs,
+                nowMs
+            )
+        ) {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                umbrix.core.version.UpdateChecker.checkForUpdates(
+                    umbrix.core.version.AppVersion.current(),
+                    settingsSnapshot.lastUpdateCheckEtag,
+                    umbrix.core.version.AppVersion.LatestReleaseApiUrl()
+                )
+            }
+            when (result) {
+                is umbrix.core.version.UpdateCheckResult.UpdateAvailable -> {
+                    val info = result.info()
+                    SettingsManager.updateSettings(
+                        SettingsManager.currentSettings.copy(
+                            lastUpdateCheckEpochMs = System.currentTimeMillis(),
+                            lastUpdateCheckEtag = info.etag()
+                        )
+                    )
+                    if (activeDialog == ActiveDialog.None) {
+                        activeDialog = ActiveDialog.UpdateAvailable(info)
+                    }
+                }
+                is umbrix.core.version.UpdateCheckResult.UpToDate -> {
+                    SettingsManager.updateSettings(
+                        SettingsManager.currentSettings.copy(
+                            lastUpdateCheckEpochMs = System.currentTimeMillis(),
+                            lastUpdateCheckEtag = result.etag()
+                        )
+                    )
+                }
+                is umbrix.core.version.UpdateCheckResult.Unavailable -> {
+                    // Silent on background startup check for offline / air-gapped environments
+                }
+            }
+        }
+    }
+
     val menuCoordinator = remember(tabCoordinator) {
         MainScreenMenuCoordinator(
             tabCoordinator = tabCoordinator,
@@ -211,6 +298,7 @@ fun UmbrixMainScreen(
                 isSearchBarVisible = true
                 searchFocusTrigger++
             },
+            onCheckForUpdates = { runManualUpdateCheck() },
             onExitRequest = onExitRequest,
             setStatusMessage = { statusMessageText = it }
         )
@@ -299,6 +387,10 @@ fun UmbrixMainScreen(
 
     LaunchedEffect(currentTab, currentTab?.title, currentTab?.session?.totalLines()) {
         onActiveDocTitleChange(currentTab?.title)
+    }
+
+    LaunchedEffect(currentTab, currentTab?.isBookmarkFilterActive) {
+        onActiveBookmarkFilterChange(currentTab?.isBookmarkFilterActive == true)
     }
 
     var isInitialSessionRestored by remember { mutableStateOf(false) }
@@ -497,6 +589,25 @@ fun UmbrixMainScreen(
                         }
                     },
                     isFilteredView = currentTab?.isFilteredView ?: false,
+                    isFullEventSearchMode = currentTab?.isFullEventSearchMode ?: false,
+                    onToggleFullEventSearchMode = {
+                        currentTab?.let { tab ->
+                            tab.isFullEventSearchMode = !tab.isFullEventSearchMode
+                            if (tab.isFullEventSearchMode && tab.searchResult != null && !tab.searchResult!!.isEmpty() && !tab.isFilteredView) {
+                                tab.isFilteredView = true
+                            }
+                            tab.topVisibleLine = 0L
+                            tab.subLineScrollOffsetPx = 0f
+                        }
+                    },
+                    isGroupByTimestampActive = currentTab?.isGroupByTimestampActive ?: false,
+                    onToggleGroupByTimestamp = {
+                        currentTab?.let { tab ->
+                            tab.isGroupByTimestampActive = !tab.isGroupByTimestampActive
+                            tab.topVisibleLine = 0L
+                            tab.subLineScrollOffsetPx = 0f
+                        }
+                    },
                     isBookmarkFilterActive = currentTab?.isBookmarkFilterActive ?: false,
                     bookmarkCount = currentTab?.bookmarkManager?.bookmarks?.size ?: 0,
                     onToggleBookmarkFilter = { menuCoordinator.toggleBookmarkFilter(currentTab) },
@@ -650,7 +761,8 @@ fun UmbrixMainScreen(
             onSetSearchBarVisible = { isSearchBarVisible = it },
             onIncrementSearchFocusTrigger = { searchFocusTrigger++ },
             isAiAssistantOpen = isAiAssistantOpen,
-            onSetAiAssistantOpen = { isAiAssistantOpen = it }
+            onSetAiAssistantOpen = { isAiAssistantOpen = it },
+            onCheckForUpdates = { runManualUpdateCheck() }
         )
 
         // --- Detached Floating Windows Host ---

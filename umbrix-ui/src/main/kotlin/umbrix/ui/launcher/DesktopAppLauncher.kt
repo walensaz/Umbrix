@@ -89,6 +89,7 @@ object DesktopAppLauncher {
                 ) {
                     var droppedFilePath by remember { mutableStateOf<String?>(null) }
                     var activeDocTitle by remember { mutableStateOf<String?>(null) }
+                    var isBookmarkFilterActive by remember { mutableStateOf(false) }
                     // Title bar (producer) and main screen (consumer) are siblings; a channel decouples them
                     val menuActionChannel = remember { Channel<MenuAction>(Channel.UNLIMITED) }
                     val menuActionFlow = remember(menuActionChannel) { menuActionChannel.receiveAsFlow() }
@@ -173,6 +174,7 @@ object DesktopAppLauncher {
                             IntegratedTitleBar(
                                 windowState = windowState,
                                 activeDocumentTitle = activeDocTitle,
+                                isBookmarkFilterActive = isBookmarkFilterActive,
                                 settings = SettingsManager.currentSettings,
                                 onMenuAction = { menuAction -> menuActionChannel.trySend(menuAction) },
                                 onMinimize = { windowState.isMinimized = true },
@@ -200,6 +202,7 @@ object DesktopAppLauncher {
                                 droppedFilePath = droppedFilePath,
                                 onClearDroppedFilePath = { droppedFilePath = null },
                                 onActiveDocTitleChange = { activeDocTitle = it },
+                                onActiveBookmarkFilterChange = { isBookmarkFilterActive = it },
                                 menuActions = menuActionFlow,
                                 onExitRequest = {
                                     WorkstationErrorHandler.isShuttingDown = true

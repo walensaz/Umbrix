@@ -1,5 +1,6 @@
 package umbrix.ui.menu
 
+import umbrix.ui.dialog.SettingsCategory
 import umbrix.ui.settings.ViewportLayoutMode
 
 /**
@@ -34,10 +35,12 @@ sealed interface MenuAction {
     data class SetTheme(val themeName: String) : MenuAction
 
     // --- Modals & Diagnostics ---
-    data object OpenSettings : MenuAction
+    data class OpenSettings(val initialCategory: SettingsCategory = SettingsCategory.GENERAL) : MenuAction
+    data object OpenDiagnosticTemplates : MenuAction
     data object DiagnosticReport : MenuAction
     data object OpenLogsFolder : MenuAction
     data object KeyboardShortcuts : MenuAction
+    data object CheckForUpdates : MenuAction
     data object About : MenuAction
 
     // --- Application Lifecycle ---
@@ -48,9 +51,9 @@ sealed interface MenuAction {
  * Boolean chrome overlays toggled from the View submenu. Typed (not stringly keyed) so an
  * unknown toggle is a compile error rather than a silently ignored menu click.
  */
-enum class ViewToggle(val displayLabel: String) {
-    MINIMAP("Show Minimap"),
-    LINE_NUMBERS("Show Line Numbers"),
-    LATENCY_GAPS("Show Latency Gaps"),
-    WHITESPACE("Show Whitespace Characters")
+enum class ViewToggle(val displayLabel: String, val showInQuickMenu: Boolean = true) {
+    MINIMAP("Show Minimap", showInQuickMenu = true),
+    LINE_NUMBERS("Show Line Numbers", showInQuickMenu = true),
+    LATENCY_GAPS("Show Latency Gaps", showInQuickMenu = false),
+    WHITESPACE("Show Whitespace Characters", showInQuickMenu = false)
 }

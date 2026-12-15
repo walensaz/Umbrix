@@ -110,9 +110,11 @@ class WorkspaceTab(
     var temporalFocusStartLine: Long by mutableStateOf(0L)
     var temporalFocusEndLine: Long by mutableStateOf(0L)
 
-    // --- Tri-Mode Viewport: Expandable Multi-Line Events ---
+    // --- Tri-Mode Viewport: Expandable Multi-Line Events & Timestamp Grouping ---
     val expandedEventHeaders = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
     var isExpandAllActive: Boolean by mutableStateOf(false)
+    var isGroupByTimestampActive: Boolean by mutableStateOf(false)
+    var isFullEventSearchMode: Boolean by mutableStateOf(false)
 
     fun isEventExpanded(eventHeaderLine: Long): Boolean {
         val override = expandedEventHeaders[eventHeaderLine]

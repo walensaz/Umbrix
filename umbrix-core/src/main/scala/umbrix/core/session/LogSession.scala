@@ -448,6 +448,38 @@ class LogSession(
   }
 
   /**
+   * Expands a physical-line search result so that every matched line pulls in its entire
+   * enclosing logical (timestamped) multi-line event.
+   */
+  def expandSearchResultToFullEvents(searchResult: SearchResult): SearchResult = {
+    if (searchResult == null || searchResult.isEmpty) {
+      searchResult
+    } else {
+      val expandedBitmap: Roaring64NavigableMap = eventClassifier.expandMatchesToFullEvents(searchResult.matchingLines)
+      searchResult.copy(
+        matchingLines = expandedBitmap,
+        totalMatches = expandedBitmap.getLongCardinality
+      )
+    }
+  }
+
+  /**
+   * Constructs a virtual coordinate view containing only logical event headers (hiding continuation lines
+   * until explicitly expanded), enabling collapsed/grouped-by-timestamp browsing at 60-120 FPS.
+   */
+  def createEventHeadersView(): FilteredLineView = {
+    new FilteredLineView(eventClassifier.eventHeadersBitmap(0L, indexer.totalLines.value), indexer)
+  }
+
+  /**
+   * Constructs a virtual coordinate view containing only logical event headers within `[startLine, endLine]`.
+   */
+  def createEventHeadersView(startLine: Long, endLine: Long): FilteredLineView = {
+    val endExclusive: Long = if (endLine == Long.MaxValue) Long.MaxValue else endLine + 1L
+    new FilteredLineView(eventClassifier.eventHeadersBitmap(startLine, endExclusive), indexer)
+  }
+
+  /**
    * Exports a contiguous line range [startLine, endLine] to a standalone sub-file via zero-copy DMA.
    */
   def exportContiguousRange(startLine: LineIndex, endLine: LineIndex, destinationPath: Path): SliceResult = {

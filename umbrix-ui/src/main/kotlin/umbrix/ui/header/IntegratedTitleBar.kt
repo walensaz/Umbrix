@@ -58,6 +58,7 @@ import umbrix.ui.theme.UmbrixTheme
 fun WindowScope.IntegratedTitleBar(
     windowState: WindowState,
     activeDocumentTitle: String?,
+    isBookmarkFilterActive: Boolean = false,
     settings: WorkstationSettings,
     onMenuAction: (MenuAction) -> Unit,
     onMinimize: () -> Unit,
@@ -132,6 +133,8 @@ fun WindowScope.IntegratedTitleBar(
                         HamburgerMenuContent(
                             settings = settings,
                             activeDocumentTitle = activeDocumentTitle,
+                            isBookmarkFilterActive = isBookmarkFilterActive,
+                            onDismissMenu = { isMenuOpen = false },
                             onAction = { menuAction ->
                                 isMenuOpen = false
                                 onMenuAction(menuAction)

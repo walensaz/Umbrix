@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import scala.collection.mutable
 import umbrix.core.session.LogSession
+import umbrix.core.templates.{DiagnosticTemplateEngine, DiagnosticTemplateJson, DiagnosticTemplateRepository}
 import umbrix.core.types.{EpochMicros, LineIndex}
 import umbrix.mcp.dlp.DlpSanitizer
 import umbrix.mcp.protocol.*
@@ -75,6 +76,37 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
         ),
         required = List("output_path", "start_line", "end_line")
       )
+    ),
+    McpToolDefinition(
+      name = "list_issue_templates",
+      description = "Lists all available shareable diagnostic issue templates (built-in, user, and team-shared) for triaging repeatable issues.",
+      inputSchema = McpToolInputSchema(
+        properties = Map(
+          "tag" -> McpToolParamProperty(`type` = "string", description = "Optional tag filter (e.g. 'jvm', 'network', 'http')")
+        ),
+        required = Nil
+      )
+    ),
+    McpToolDefinition(
+      name = "get_issue_template",
+      description = "Returns the full portable JSON definition of a diagnostic issue template, including all check queries, severities, and remediation hints.",
+      inputSchema = McpToolInputSchema(
+        properties = Map(
+          "template_id" -> McpToolParamProperty(`type` = "string", description = "Template ID or name")
+        ),
+        required = List("template_id")
+      )
+    ),
+    McpToolDefinition(
+      name = "run_issue_template",
+      description = "Runs a diagnostic issue template against the currently open log session and returns flagged rules, hit counts, sample lines, and remediation hints.",
+      inputSchema = McpToolInputSchema(
+        properties = Map(
+          "template_id" -> McpToolParamProperty(`type` = "string", description = "Template ID or name to execute"),
+          "max_samples" -> McpToolParamProperty(`type` = "integer", description = "Maximum sample hit lines per flagged rule (default: 5)")
+        ),
+        required = List("template_id")
+      )
     )
   )
 
@@ -98,33 +130,42 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
   }
 
   def executeTool(name: String, args: Map[String, String]): McpResult = {
-    sessionProvider() match {
-      case None =>
-        McpResult(
-          content = Some(List(McpContentItem(text = "Error: No active log session is currently open in Umbrix."))),
-          isError = true
-        )
-      case Some(session) =>
-        name match {
-          case "search_logs" =>
-            handleSearchLogs(session, args)
-          case "get_time_slice" =>
-            handleGetTimeSlice(session, args)
-          case "extract_causal_context" =>
-            handleExtractCausalContext(session, args)
-          case "get_error_clusters" =>
-            handleGetErrorClusters(session, args)
-          case "trim_and_export" =>
-            handleTrimAndExport(session, args)
-          case unknown =>
-            umbrix.core.plugin.PluginManager.instance.allMcpToolProviders.asScala.find(_.toolName == unknown) match {
-              case Some(pluginTool) =>
-                executePluginTool(pluginTool, session, args)
-              case None =>
-                McpResult(
-                  content = Some(List(McpContentItem(text = s"Unknown MCP tool: $unknown"))),
-                  isError = true
-                )
+    name match {
+      case "list_issue_templates" =>
+        handleListIssueTemplates(args)
+      case "get_issue_template" =>
+        handleGetIssueTemplate(args)
+      case _ =>
+        sessionProvider() match {
+          case None =>
+            McpResult(
+              content = Some(List(McpContentItem(text = "Error: No active log session is currently open in Umbrix."))),
+              isError = true
+            )
+          case Some(session) =>
+            name match {
+              case "search_logs" =>
+                handleSearchLogs(session, args)
+              case "get_time_slice" =>
+                handleGetTimeSlice(session, args)
+              case "extract_causal_context" =>
+                handleExtractCausalContext(session, args)
+              case "get_error_clusters" =>
+                handleGetErrorClusters(session, args)
+              case "trim_and_export" =>
+                handleTrimAndExport(session, args)
+              case "run_issue_template" =>
+                handleRunIssueTemplate(session, args)
+              case unknown =>
+                umbrix.core.plugin.PluginManager.instance.allMcpToolProviders.asScala.find(_.toolName == unknown) match {
+                  case Some(pluginTool) =>
+                    executePluginTool(pluginTool, session, args)
+                  case None =>
+                    McpResult(
+                      content = Some(List(McpContentItem(text = s"Unknown MCP tool: $unknown"))),
+                      isError = true
+                    )
+                }
             }
         }
     }
@@ -329,6 +370,67 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
         }
       case _ =>
         McpResult(content = Some(List(McpContentItem(text = "Invalid arguments for trim_and_export"))), isError = true)
+    }
+  }
+
+  private def handleListIssueTemplates(args: Map[String, String]): McpResult = {
+    val tagFilter = args.get("tag").map(_.trim.toLowerCase).filter(_.nonEmpty)
+    val allTemplates = DiagnosticTemplateRepository.listTemplates()
+    val filtered = tagFilter match {
+      case Some(tag) => allTemplates.filter(_.tags.exists(_.equalsIgnoreCase(tag)))
+      case None => allTemplates
+    }
+    if (filtered.isEmpty) {
+      McpResult(content = Some(List(McpContentItem(text = "No diagnostic issue templates found."))))
+    } else {
+      val sb = new StringBuilder(512)
+      sb.append(s"Available Diagnostic Issue Templates (${filtered.size}):\n")
+      filtered.foreach { tpl =>
+        val tagsText = if (tpl.tags.nonEmpty) s" [${tpl.tags.mkString(", ")}]" else ""
+        sb.append(s"- ${tpl.id} — ${tpl.name}$tagsText (${tpl.rules.size} rules, source: ${tpl.source})\n")
+        if (tpl.description.nonEmpty) {
+          sb.append(s"  ${tpl.description}\n")
+        }
+      }
+      McpResult(content = Some(List(McpContentItem(text = DlpSanitizer.sanitize(sb.toString)))))
+    }
+  }
+
+  private def handleGetIssueTemplate(args: Map[String, String]): McpResult = {
+    val templateId = args.getOrElse("template_id", "").trim
+    if (templateId.isEmpty) {
+      McpResult(content = Some(List(McpContentItem(text = "Error: 'template_id' parameter is required."))), isError = true)
+    } else {
+      DiagnosticTemplateRepository.findTemplateById(templateId) match {
+        case Some(template) =>
+          val json = DiagnosticTemplateJson.toJson(template)
+          McpResult(content = Some(List(McpContentItem(text = DlpSanitizer.sanitize(json)))))
+        case None =>
+          McpResult(
+            content = Some(List(McpContentItem(text = s"Diagnostic issue template not found: '$templateId'. Call list_issue_templates to see available IDs."))),
+            isError = true
+          )
+      }
+    }
+  }
+
+  private def handleRunIssueTemplate(session: LogSession, args: Map[String, String]): McpResult = {
+    val templateId = args.getOrElse("template_id", "").trim
+    val maxSamples = args.get("max_samples").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(5).max(0).min(25)
+    if (templateId.isEmpty) {
+      McpResult(content = Some(List(McpContentItem(text = "Error: 'template_id' parameter is required."))), isError = true)
+    } else {
+      DiagnosticTemplateRepository.findTemplateById(templateId) match {
+        case Some(template) =>
+          val report = DiagnosticTemplateEngine.evaluate(session, template, maxSamplesPerRule = maxSamples)
+          val sanitizedReport = DlpSanitizer.sanitize(report.formatForMcp())
+          McpResult(content = Some(List(McpContentItem(text = sanitizedReport))))
+        case None =>
+          McpResult(
+            content = Some(List(McpContentItem(text = s"Diagnostic issue template not found: '$templateId'. Call list_issue_templates to see available IDs."))),
+            isError = true
+          )
+      }
     }
   }
 

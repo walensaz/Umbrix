@@ -1,5 +1,7 @@
 package umbrix.ui.dialog
 
+import umbrix.core.version.UpdateReleaseInfo
+
 /**
  * Controls how format detection behaves when opening a file.
  */
@@ -16,7 +18,7 @@ enum class FormatOpenPolicy {
  */
 sealed interface ActiveDialog {
     data object None : ActiveDialog
-    data object Settings : ActiveDialog
+    data class Settings(val initialCategory: SettingsCategory = SettingsCategory.GENERAL) : ActiveDialog
     data object GoToLineTimestamp : ActiveDialog
     data object About : ActiveDialog
     data object KeyboardShortcuts : ActiveDialog
@@ -24,6 +26,8 @@ sealed interface ActiveDialog {
     data object ScratchpadManager : ActiveDialog
     data object BookmarkManager : ActiveDialog
     data object TimelineExport : ActiveDialog
+    data object DiagnosticTemplates : ActiveDialog
+    data class UpdateAvailable(val releaseInfo: UpdateReleaseInfo) : ActiveDialog
     data class CommandPalette(val initialQuery: String = "") : ActiveDialog
     data class RenameScratchpad(val tabIndex: Int) : ActiveDialog
     data class ConfirmFormatOpen(

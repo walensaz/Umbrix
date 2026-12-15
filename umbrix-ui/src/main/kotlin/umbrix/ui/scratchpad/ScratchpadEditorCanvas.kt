@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,13 +109,16 @@ fun ScratchpadEditorCanvas(
     val scrollState = rememberScrollState()
 
     var textFieldValue by remember(session.id) {
-        mutableStateOf(TextFieldValue(session.content))
+        mutableStateOf(TextFieldValue(ScratchpadLineNumberMapper.normalizeText(session.content)))
     }
+    var editorTextLayoutResult by remember(session.id) { mutableStateOf<TextLayoutResult?>(null) }
+    var filteredTextLayoutResult by remember(session.id) { mutableStateOf<TextLayoutResult?>(null) }
 
     fun updateContent(newValue: TextFieldValue) {
-        textFieldValue = newValue
-        if (session.content != newValue.text) {
-            session.content = newValue.text
+        val normalizedValue = ScratchpadLineNumberMapper.normalizeLineEndings(newValue)
+        textFieldValue = normalizedValue
+        if (session.content != normalizedValue.text) {
+            session.content = normalizedValue.text
             session.isDirty = true
             if (tab != null && tab.searchQuery.isNotBlank()) {
                 ScratchpadSearchController.triggerScratchpadSearch(
@@ -502,115 +508,138 @@ fun ScratchpadEditorCanvas(
         }
 
         // --- Editor Canvas with Gutter & Hardware-Native Text ---
-        val lineNumbersText = remember(lineCount, isFiltered, filteredLineIndices) {
+        val filteredLinesText = remember(filteredLineIndices, allContentLines, isFiltered) {
             if (isFiltered && filteredLineIndices != null) {
-                val sb = StringBuilder(filteredLineIndices.size * 6)
-                for (i in filteredLineIndices.indices) {
-                    if (i > 0) sb.append('\n')
-                    sb.append(filteredLineIndices[i] + 1)
-                }
-                sb.toString()
+                filteredLineIndices.map { allContentLines[it] }.joinToString("\n")
             } else {
-                val sb = StringBuilder(lineCount * 6)
-                for (i in 1..lineCount) {
-                    if (i > 1) sb.append('\n')
-                    sb.append(i)
-                }
-                sb.toString()
+                ""
             }
         }
 
-        Row(
+        val lineNumbersText = remember(
+            contentText,
+            lineCount,
+            isFiltered,
+            filteredLineIndices,
+            filteredLinesText,
+            editorTextLayoutResult,
+            filteredTextLayoutResult
+        ) {
+            if (isFiltered && filteredLineIndices != null) {
+                val logicalNumbers = filteredLineIndices.map { it + 1 }
+                val visualCounts = ScratchpadLineNumberMapper.computeVisualLineCounts(
+                    filteredLinesText,
+                    filteredTextLayoutResult
+                )
+                ScratchpadLineNumberMapper.buildVisualGutterText(logicalNumbers, visualCounts)
+            } else {
+                val logicalNumbers = List(lineCount) { it + 1 }
+                val visualCounts = ScratchpadLineNumberMapper.computeVisualLineCounts(
+                    contentText,
+                    editorTextLayoutResult
+                )
+                ScratchpadLineNumberMapper.buildVisualGutterText(logicalNumbers, visualCounts)
+            }
+        }
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .background(colors.surface)
         ) {
-            // Line Numbers Gutter Column
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .background(colors.surfaceGutter)
-                    .border(1.dp, colors.gutterBorder)
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .verticalScroll(scrollState)
-            ) {
-                Text(
-                    text = lineNumbersText,
-                    style = TextStyle(
-                        fontFamily = editorFontFamily,
-                        fontSize = fonts.editorFontSizePt.sp,
-                        fontFeatureSettings = fontFeatureSettings,
-                        color = colors.gutterLineNormal,
-                        textAlign = TextAlign.End,
-                        lineHeight = (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp
-                    )
-                )
-            }
-
-            // Text Surface (Filtered read-only lines or Editable BasicTextField)
-            Box(
+            val viewportMinHeight = maxHeight
+            // Single shared verticalScroll on the Row prevents gutter/editor ScrollState maxValue conflicts
+            Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
                     .verticalScroll(scrollState)
             ) {
-                if (isFiltered && filteredLineIndices != null) {
-                    val filteredLinesText = remember(filteredLineIndices, allContentLines) {
-                        filteredLineIndices.map { allContentLines[it] }.joinToString("\n")
-                    }
-                    val filteredAnnotatedString = remember(filteredLinesText, colors, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex, activeQueryMode) {
-                        buildAnnotatedString {
-                            append(filteredLinesText)
-                            highlightLogLevels(filteredLinesText, colors)
-                            val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex, isQueryMode = activeQueryMode)
-                            val intervals = findNeedleIntervals(
-                                rawText = filteredLinesText,
-                                needles = needles,
-                                isMatchCase = activeMatchCase,
-                                isWholeWord = activeWholeWord,
-                                isRegex = activeRegex
-                            )
-                            intervals.forEach { interval ->
-                                addStyle(
-                                    style = SpanStyle(
-                                        background = colors.searchHighlightActive,
-                                        color = colors.searchTextActive
-                                    ),
-                                    start = interval.first,
-                                    end = interval.second
-                                )
-                            }
-                        }
-                    }
+                // Line Numbers Gutter Column
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = viewportMinHeight)
+                        .background(colors.surfaceGutter)
+                        .border(1.dp, colors.gutterBorder)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
                     Text(
-                        text = filteredAnnotatedString,
+                        text = lineNumbersText,
                         style = TextStyle(
                             fontFamily = editorFontFamily,
                             fontSize = fonts.editorFontSizePt.sp,
                             fontFeatureSettings = fontFeatureSettings,
-                            color = colors.textEditor,
+                            color = colors.gutterLineNormal,
+                            textAlign = TextAlign.End,
                             lineHeight = (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp
-                        ),
-                        modifier = Modifier.fillMaxSize()
+                        )
                     )
-                } else {
-                    BasicTextField(
-                        value = textFieldValue,
-                        onValueChange = { updateContent(it) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .focusRequester(editorFocusRequester),
-                        textStyle = TextStyle(
-                            fontFamily = editorFontFamily,
-                            fontSize = fonts.editorFontSizePt.sp,
-                            fontFeatureSettings = fontFeatureSettings,
-                            color = colors.textEditor,
-                            lineHeight = (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp
-                        ),
-                        cursorBrush = SolidColor(colors.accentPrimary),
-                        visualTransformation = visualTransformation
-                    )
+                }
+
+                // Text Surface (Filtered read-only lines or Editable BasicTextField)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = viewportMinHeight)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    if (isFiltered && filteredLineIndices != null) {
+                        val filteredAnnotatedString = remember(filteredLinesText, colors, activeSearchQuery, activeMatchCase, activeWholeWord, activeRegex, activeQueryMode) {
+                            buildAnnotatedString {
+                                append(filteredLinesText)
+                                highlightLogLevels(filteredLinesText, colors)
+                                val needles = extractSearchNeedles(activeSearchQuery, isRegex = activeRegex, isQueryMode = activeQueryMode)
+                                val intervals = findNeedleIntervals(
+                                    rawText = filteredLinesText,
+                                    needles = needles,
+                                    isMatchCase = activeMatchCase,
+                                    isWholeWord = activeWholeWord,
+                                    isRegex = activeRegex
+                                )
+                                intervals.forEach { interval ->
+                                    addStyle(
+                                        style = SpanStyle(
+                                            background = colors.searchHighlightActive,
+                                            color = colors.searchTextActive
+                                        ),
+                                        start = interval.first,
+                                        end = interval.second
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = filteredAnnotatedString,
+                            style = TextStyle(
+                                fontFamily = editorFontFamily,
+                                fontSize = fonts.editorFontSizePt.sp,
+                                fontFeatureSettings = fontFeatureSettings,
+                                color = colors.textEditor,
+                                lineHeight = (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp
+                            ),
+                            onTextLayout = { filteredTextLayoutResult = it },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        BasicTextField(
+                            value = textFieldValue,
+                            onValueChange = { updateContent(it) },
+                            onTextLayout = { editorTextLayoutResult = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = viewportMinHeight)
+                                .focusRequester(editorFocusRequester),
+                            textStyle = TextStyle(
+                                fontFamily = editorFontFamily,
+                                fontSize = fonts.editorFontSizePt.sp,
+                                fontFeatureSettings = fontFeatureSettings,
+                                color = colors.textEditor,
+                                lineHeight = (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp
+                            ),
+                            cursorBrush = SolidColor(colors.accentPrimary),
+                            visualTransformation = visualTransformation
+                        )
+                    }
                 }
             }
         }

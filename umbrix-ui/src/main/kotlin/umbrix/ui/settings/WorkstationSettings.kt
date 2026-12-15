@@ -62,7 +62,15 @@ data class WorkstationSettings(
     val lastActiveScratchpadId: String? = null,
 
     // --- Plugin Extensibility Architecture ---
-    val disabledPluginIds: Set<String> = emptySet()
+    val disabledPluginIds: Set<String> = emptySet(),
+
+    // --- Diagnostic Issue Templates ---
+    val sharedTemplatesDirectory: String = "",
+
+    // --- Release Update Checks ---
+    val checkForUpdatesOnStartup: Boolean = true,
+    val lastUpdateCheckEpochMs: Long = 0L,
+    val lastUpdateCheckEtag: String = ""
 ) {
     /**
      * Returns a copy with [filePath] promoted to the head of [recentFiles], de-duplicated

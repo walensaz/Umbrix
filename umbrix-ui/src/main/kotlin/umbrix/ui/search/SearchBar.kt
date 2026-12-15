@@ -78,6 +78,10 @@ fun SearchBar(
     onToggleQueryMode: () -> Unit = {},
     isFilteredView: Boolean,
     onToggleFilterView: () -> Unit,
+    isFullEventSearchMode: Boolean = false,
+    onToggleFullEventSearchMode: () -> Unit = {},
+    isGroupByTimestampActive: Boolean = false,
+    onToggleGroupByTimestamp: () -> Unit = {},
     isBookmarkFilterActive: Boolean = false,
     bookmarkCount: Int = 0,
     onToggleBookmarkFilter: () -> Unit = {},
@@ -255,6 +259,54 @@ fun SearchBar(
                     enabled = !isSearching && searchResult != null && !searchResult.isEmpty()
                 ) {
                     Text(if (isFilteredView) "☰ Show All Lines" else "⬡ Filter Matching Lines", maxLines = 1, softWrap = false)
+                }
+            }
+
+            // Full Timestamped Event Search Toggle
+            Tooltip(
+                tooltip = {
+                    Text(
+                        if (isFullEventSearchMode) "Full Event Mode ON — Showing entire multi-line timestamped event for every search hit"
+                        else "Include Full Event — Show all continuation lines belonging to each matched timestamped log event"
+                    )
+                }
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onToggleFullEventSearchMode()
+                        try { focusRequester.requestFocus() } catch (_: Throwable) {}
+                    }
+                ) {
+                    Text(
+                        text = if (isFullEventSearchMode) "≡ Full Event ✓" else "≡ Full Event",
+                        color = if (isFullEventSearchMode) UmbrixTheme.colors.accentPrimary else UmbrixTheme.colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            // Group / Collapse by Timestamp Toggle
+            Tooltip(
+                tooltip = {
+                    Text(
+                        if (isGroupByTimestampActive) "Grouped by Timestamp ON — Multi-line events collapsed under timestamp headers (click ▶ to expand)"
+                        else "Group by Timestamp — Collapse multi-line log entries under their timestamp headers"
+                    )
+                }
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onToggleGroupByTimestamp()
+                        try { focusRequester.requestFocus() } catch (_: Throwable) {}
+                    }
+                ) {
+                    Text(
+                        text = if (isGroupByTimestampActive) "⊞ Grouped ✓" else "⊞ Group by Time",
+                        color = if (isGroupByTimestampActive) UmbrixTheme.colors.accentPrimary else UmbrixTheme.colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 

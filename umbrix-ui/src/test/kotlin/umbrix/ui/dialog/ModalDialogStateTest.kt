@@ -102,7 +102,7 @@ class ModalDialogStateTest {
             MenuAction.ExportSubFile,
             MenuAction.KeyboardShortcuts,
             MenuAction.About,
-            MenuAction.OpenSettings
+            MenuAction.OpenSettings()
         )
         assertEquals(4, actions.distinct().size)
     }

@@ -48,8 +48,6 @@ fun ViewSettingsTab(
     onStatusBarShowIndexingDetailsChange: (Boolean) -> Unit,
     statusBarShowMemory: Boolean,
     onStatusBarShowMemoryChange: (Boolean) -> Unit,
-    restoreSessionOnStartup: Boolean,
-    onRestoreSessionOnStartupChange: (Boolean) -> Unit,
     commandPaletteStyle: CommandPaletteStyle,
     onCommandPaletteStyleChange: (CommandPaletteStyle) -> Unit,
     enableDoubleShiftTrigger: Boolean,
@@ -269,40 +267,7 @@ fun ViewSettingsTab(
 
         Divider(Orientation.Horizontal)
 
-        // 4. Workstation Session Restoration
-        Text(
-            text = "Session & Multi-Document Tabs",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = UmbrixTheme.colors.textPrimary
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { onRestoreSessionOnStartupChange(!restoreSessionOnStartup) }
-        ) {
-            Checkbox(
-                checked = restoreSessionOnStartup,
-                onCheckedChange = onRestoreSessionOnStartupChange
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = "Restore Previous Session on Startup",
-                    fontSize = 12.sp,
-                    color = UmbrixTheme.colors.textPrimary
-                )
-                Text(
-                    text = "Automatically re-opens previously open log files and active scratchpad buffer on launch",
-                    fontSize = 11.sp,
-                    color = UmbrixTheme.colors.textMuted
-                )
-            }
-        }
-
-        Divider(Orientation.Horizontal)
-
-        // 5. Command Palette & Workflow Persona
+        // 4. Command Palette & Workflow Persona
         Text(
             text = "Command Palette & Persona",
             fontSize = 14.sp,

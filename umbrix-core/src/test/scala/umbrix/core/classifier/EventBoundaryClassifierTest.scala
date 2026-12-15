@@ -57,4 +57,68 @@ class EventBoundaryClassifierTest extends FunSuite {
       storageReader.close()
     }
   }
+
+  test("EventBoundaryClassifier groups unindented multi-line timestamped logs and expands matches to full events") {
+    val multiLineJsonLog =
+      """2026-09-22 10:00:00.100 INFO Request received payload:
+        |{
+        |"userId": "u-42",
+        |"error": "TIMEOUT_EXCEEDED"
+        |}
+        |2026-09-22 10:00:01.200 INFO Health check OK
+        |2026-09-22 10:00:02.300 ERROR Downstream call failed
+        |Details: connection reset by peer
+        |Retry attempt 3 exhausted
+        |""".stripMargin
+
+    val tempFile: File = File.createTempFile("umbrix-timestamp-group-test-", ".log")
+    tempFile.deleteOnExit()
+    Files.write(tempFile.toPath, multiLineJsonLog.getBytes(StandardCharsets.UTF_8))
+
+    val storageReader: LogStorageReader = MemoryMappedLogReader.open(tempFile.toPath)
+    try {
+      val indexer: PhysicalLineIndexerImpl = PhysicalLineIndexerImpl.build(storageReader)
+      val classifier: EventBoundaryClassifier = EventBoundaryClassifier.build(indexer)
+
+      assertEquals(indexer.totalLines.value, 9L)
+      assertEquals(classifier.totalEvents, 3L)
+
+      // Event 0: lines 0..4 (span 5)
+      assert(classifier.isEventHeader(LineIndex(0L)))
+      assert(!classifier.isEventHeader(LineIndex(1L)))
+      assert(!classifier.isEventHeader(LineIndex(2L)))
+      assert(!classifier.isEventHeader(LineIndex(3L)))
+      assert(!classifier.isEventHeader(LineIndex(4L)))
+      assertEquals(classifier.eventLineSpan(LineIndex(0L)), 5L)
+
+      // Event 1: line 5 (span 1)
+      assert(classifier.isEventHeader(LineIndex(5L)))
+      assertEquals(classifier.eventLineSpan(LineIndex(5L)), 1L)
+
+      // Event 2: lines 6..8 (span 3)
+      assert(classifier.isEventHeader(LineIndex(6L)))
+      assert(!classifier.isEventHeader(LineIndex(7L)))
+      assert(!classifier.isEventHeader(LineIndex(8L)))
+      assertEquals(classifier.eventLineSpan(LineIndex(6L)), 3L)
+
+      // Collapsed headers bitmap contains only [0, 5, 6]
+      val headers = classifier.eventHeadersBitmap()
+      assertEquals(headers.getLongCardinality, 3L)
+      assert(headers.contains(0L))
+      assert(headers.contains(5L))
+      assert(headers.contains(6L))
+
+      // Matching line 3 ("TIMEOUT_EXCEEDED") expands to entire event 0 (lines 0..4)
+      val rawMatches = new org.roaringbitmap.longlong.Roaring64NavigableMap()
+      rawMatches.addLong(3L)
+      val expanded = classifier.expandMatchesToFullEvents(rawMatches)
+      assertEquals(expanded.getLongCardinality, 5L)
+      for (line <- 0L to 4L) {
+        assert(expanded.contains(line), s"Expected expanded event to contain line $line")
+      }
+      assert(!expanded.contains(5L))
+    } finally {
+      storageReader.close()
+    }
+  }
 }

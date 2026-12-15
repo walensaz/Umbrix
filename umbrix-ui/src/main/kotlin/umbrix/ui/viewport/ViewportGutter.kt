@@ -207,7 +207,7 @@ fun ViewportGutter(
                             }
                         }
 
-                        val isExpandableMode = SettingsManager.currentSettings.viewportMode == ViewportLayoutMode.EXPANDABLE
+                        val isExpandableMode = SettingsManager.currentSettings.viewportMode == ViewportLayoutMode.EXPANDABLE || tab.isGroupByTimestampActive
                         val isHeader = isExpandableMode && isRowValid && physicalLine >= 0L && session.eventClassifier().isEventHeader(physicalLine)
                         val eventSpan = if (isHeader) session.eventClassifier().eventLineSpan(physicalLine) else 1L
                         val hasContinuation = isExpandableMode && eventSpan > 1L

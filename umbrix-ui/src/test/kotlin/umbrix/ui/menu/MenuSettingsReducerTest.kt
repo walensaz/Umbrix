@@ -1,5 +1,7 @@
 package umbrix.ui.menu
 
+import umbrix.ui.dialog.ActiveDialog
+import umbrix.ui.dialog.SettingsCategory
 import umbrix.ui.settings.ViewportLayoutMode
 import umbrix.ui.settings.WorkstationSettings
 import kotlin.test.Test
@@ -52,8 +54,18 @@ class MenuSettingsReducerTest {
     @Test
     fun testNonSettingsActionsAreIgnored() {
         val nonSettingsActions = listOf(
-            MenuAction.OpenFile, MenuAction.OpenRecentFile("x.log"), MenuAction.Find, MenuAction.GoToLineTimestamp,
-            MenuAction.TemporalRange, MenuAction.OpenSettings, MenuAction.DiagnosticReport, MenuAction.About, MenuAction.Exit
+            MenuAction.OpenFile,
+            MenuAction.OpenRecentFile("x.log"),
+            MenuAction.Find,
+            MenuAction.GoToLineTimestamp,
+            MenuAction.TemporalRange,
+            MenuAction.OpenSettings(),
+            MenuAction.OpenSettings(SettingsCategory.VIEW),
+            MenuAction.OpenSettings(SettingsCategory.DIAGNOSTICS),
+            MenuAction.DiagnosticReport,
+            MenuAction.CheckForUpdates,
+            MenuAction.About,
+            MenuAction.Exit
         )
         for (action in nonSettingsActions) {
             assertNull(MenuSettingsReducer.reduce(action, defaults), "Action $action")
@@ -61,9 +73,36 @@ class MenuSettingsReducerTest {
     }
 
     @Test
+    fun testUpdateCheckSettingsRoundTripPersistence() {
+        val original = defaults.copy(
+            checkForUpdatesOnStartup = false,
+            lastUpdateCheckEpochMs = 1765770000000L,
+            lastUpdateCheckEtag = "W/\"release-etag-42\""
+        )
+        val json = umbrix.ui.settings.SettingsManager.buildSettingsJson(original)
+        val parsed = umbrix.ui.settings.SettingsManager.parseJsonToSettings(json)
+        assertFalse(parsed.checkForUpdatesOnStartup)
+        assertEquals(1765770000000L, parsed.lastUpdateCheckEpochMs)
+        assertEquals("W/\"release-etag-42\"", parsed.lastUpdateCheckEtag)
+    }
+
+    @Test
     fun testRecentFileLabelPutsFileNameFirst() {
         val label = recentFileLabel("/var/log/app/server.log")
         assertTrue(label.startsWith("server.log"))
         assertFalse(recentFileLabel("server.log").contains("—"))
+    }
+
+    @Test
+    fun testQuickMenuViewTogglesStayFocusedOnCommonControls() {
+        val quickMenuToggles = ViewToggle.entries.filter { it.showInQuickMenu }
+        assertEquals(listOf(ViewToggle.MINIMAP, ViewToggle.LINE_NUMBERS), quickMenuToggles)
+    }
+
+    @Test
+    fun testSettingsDialogDeepLinkCategories() {
+        assertEquals(SettingsCategory.GENERAL, ActiveDialog.Settings().initialCategory)
+        assertEquals(SettingsCategory.VIEW, ActiveDialog.Settings(SettingsCategory.VIEW).initialCategory)
+        assertEquals(SettingsCategory.DIAGNOSTICS, ActiveDialog.Settings(SettingsCategory.DIAGNOSTICS).initialCategory)
     }
 }

@@ -31,6 +31,7 @@ import org.jetbrains.jewel.ui.component.Text
 import umbrix.ui.components.UmbrixModalCard
 import umbrix.ui.dialog.settings.AiMcpSettingsTab
 import umbrix.ui.dialog.settings.AppearanceSettingsTab
+import umbrix.ui.dialog.settings.DiagnosticsSettingsTab
 import umbrix.ui.dialog.settings.FontsSettingsTab
 import umbrix.ui.dialog.settings.GeneralSettingsTab
 import umbrix.ui.dialog.settings.LanguagesSettingsTab
@@ -41,7 +42,7 @@ import umbrix.ui.settings.SettingsManager
 import umbrix.ui.settings.WorkstationSettings
 import umbrix.ui.theme.UmbrixTheme
 
-private enum class SettingsCategory(val displayName: String, val icon: String) {
+enum class SettingsCategory(val displayName: String, val icon: String) {
     GENERAL("General & Workspace", "⚙️"),
     APPEARANCE("Appearance & Minimap", "🗺"),
     FONTS("Fonts & Typography", "🔤"),
@@ -49,7 +50,8 @@ private enum class SettingsCategory(val displayName: String, val icon: String) {
     LANGUAGES("Log Languages & Profiles", "🌐"),
     PERFORMANCE("Performance & SIMD", "⚡"),
     AI_MCP("AI & MCP Connections", "🤖"),
-    PLUGINS("Plugins & Analyzers", "🧩")
+    PLUGINS("Plugins & Analyzers", "🧩"),
+    DIAGNOSTICS("Diagnostics & Support", "🩺")
 }
 
 /**
@@ -58,10 +60,15 @@ private enum class SettingsCategory(val displayName: String, val icon: String) {
 @Composable
 fun SettingsDialog(
     initialSettings: WorkstationSettings,
+    initialCategory: SettingsCategory = SettingsCategory.GENERAL,
     onSaveSettings: (WorkstationSettings) -> Unit,
+    onOpenDiagnosticTemplates: () -> Unit = {},
+    onGenerateDiagnosticReport: () -> Unit = {},
+    onOpenLogsFolder: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    var activeCategory by remember { mutableStateOf(SettingsCategory.GENERAL) }
+    var activeCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
 
     var themeName by remember { mutableStateOf(initialSettings.themeName) }
     var isMinimapEnabled by remember { mutableStateOf(initialSettings.isMinimapEnabled) }
@@ -105,6 +112,7 @@ fun SettingsDialog(
     var aiEndpointUrl by remember { mutableStateOf(initialSettings.aiEndpointUrl) }
     var aiApiKey by remember { mutableStateOf(initialSettings.aiApiKey) }
     var restoreSessionOnStartup by remember { mutableStateOf(initialSettings.restoreSessionOnStartup) }
+    var checkForUpdatesOnStartup by remember { mutableStateOf(initialSettings.checkForUpdatesOnStartup) }
 
     // copy() preserves menu-driven state (recent files) not edited here
     fun buildCurrent(): WorkstationSettings = initialSettings.copy(
@@ -145,7 +153,8 @@ fun SettingsDialog(
         aiModelName = aiModelName,
         aiEndpointUrl = aiEndpointUrl,
         aiApiKey = aiApiKey,
-        restoreSessionOnStartup = restoreSessionOnStartup
+        restoreSessionOnStartup = restoreSessionOnStartup,
+        checkForUpdatesOnStartup = checkForUpdatesOnStartup
     )
 
     fun resetToDefaults() {
@@ -298,8 +307,6 @@ fun SettingsDialog(
                         onStatusBarShowIndexingDetailsChange = { statusBarShowIndexingDetails = it },
                         statusBarShowMemory = statusBarShowMemory,
                         onStatusBarShowMemoryChange = { statusBarShowMemory = it },
-                        restoreSessionOnStartup = restoreSessionOnStartup,
-                        onRestoreSessionOnStartupChange = { restoreSessionOnStartup = it },
                         commandPaletteStyle = commandPaletteStyle,
                         onCommandPaletteStyleChange = { commandPaletteStyle = it },
                         enableDoubleShiftTrigger = enableDoubleShiftTrigger,
@@ -342,6 +349,14 @@ fun SettingsDialog(
                         onAiApiKeyChange = { aiApiKey = it }
                     )
                     SettingsCategory.PLUGINS -> PluginsSettingsTab()
+                    SettingsCategory.DIAGNOSTICS -> DiagnosticsSettingsTab(
+                        checkForUpdatesOnStartup = checkForUpdatesOnStartup,
+                        onCheckForUpdatesOnStartupChange = { checkForUpdatesOnStartup = it },
+                        onCheckForUpdatesNow = onCheckForUpdates,
+                        onOpenDiagnosticTemplates = onOpenDiagnosticTemplates,
+                        onGenerateDiagnosticReport = onGenerateDiagnosticReport,
+                        onOpenLogsFolder = onOpenLogsFolder
+                    )
                 }
             }
         }
