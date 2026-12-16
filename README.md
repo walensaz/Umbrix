@@ -1,6 +1,36 @@
-# Umbrix
+<div align="center">
+  <img src="assets/branding/darker_left_variation/umbrix_256x256_transparent.png" alt="Umbrix Logo" width="128" height="128" />
+  <h1>Umbrix</h1>
+  <p>
+    <strong>Desktop log &amp; forensic analysis workstation for 20GB–100GB+ files.</strong><br />
+    &lt;70ms first render &bull; ~0.04% index RAM overhead &bull; 0 bytes of log data on the JVM heap.
+  </p>
 
-A desktop log and forensic analysis tool for investigating outages and multi-gigabyte log files (20GB–100GB+) with low memory overhead and zero raw log bytes on the JVM heap.
+  <p>
+    <a href="https://github.com/walensaz/Umbrix/releases/latest">
+      <img src="https://img.shields.io/github/v/release/walensaz/Umbrix?style=for-the-badge&color=00B8A9&labelColor=1B2230" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/walensaz/Umbrix/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/walensaz/Umbrix/ci.yml?branch=master&style=for-the-badge&label=CI&labelColor=1B2230" alt="CI Status" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-1B2230?style=for-the-badge&color=0EA5A4&labelColor=1B2230" alt="Platforms: Windows & macOS" />
+    <img src="https://img.shields.io/badge/Runtime-JDK%2025%20LTS%20%7C%20Scala%203-1B2230?style=for-the-badge&color=3B82F6&labelColor=1B2230" alt="JDK 25 LTS & Scala 3" />
+    <a href="#licensing">
+      <img src="https://img.shields.io/badge/Beta-Free%20Public%20Release-1B2230?style=for-the-badge&color=10B981&labelColor=1B2230" alt="Free Public Beta" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#downloads--quick-start">Quick Install</a> &bull;
+    <a href="#benchmarks--comparison">Benchmarks</a> &bull;
+    <a href="#key-features">Key Features</a> &bull;
+    <a href="#ai-agent-integration-mcp-server">MCP / AI Server</a> &bull;
+    <a href="#keyboard-shortcuts">Shortcuts</a> &bull;
+    <a href="#building-from-source">Build from Source</a>
+  </p>
+</div>
+
+---
 
 Umbrix keeps log bytes off-heap in the OS page cache (`java.lang.foreign.MemorySegment`) and uses the Java Vector API (`jdk.incubator.vector`) to scan, index, and search multi-gigabyte files without freezing the UI or blowing out RAM.
 
@@ -50,7 +80,27 @@ Measured on Azul OpenJDK 25 LTS against public datasets from **[logpai/loghub](h
 
 ## Downloads & Quick Start
 
-> **Zero Java setup needed for packaged builds.** Release bundles include a stripped Azul OpenJDK 25 LTS runtime (~85MB). Download, extract/install, and launch—or [build from source](#building-from-source).
+> **Zero Java setup needed for packaged builds.** Release bundles include a stripped Azul OpenJDK 25 LTS runtime (~85MB). Install in one command, download manually, or [build from source](#building-from-source).
+
+### One-Line Install
+
+#### macOS (Apple Silicon)
+Installs `Umbrix.app` to `/Applications`, clears the macOS Gatekeeper quarantine flag, and adds the `umbrix` CLI command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/walensaz/Umbrix/master/install.sh | bash
+```
+
+*(Override the destination or version with `UMBRIX_INSTALL_DIR="$HOME/Applications"` or `UMBRIX_VERSION=v1.1.0`; inspect [`install.sh`](install.sh) before running.)*
+
+#### Windows (x64 — PowerShell)
+Installs Umbrix to `%LOCALAPPDATA%\Programs\Umbrix` (no admin required), unblocks the archive, adds a Start Menu shortcut, and adds `Umbrix` to your user `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/walensaz/Umbrix/master/install.ps1 | iex
+```
+
+*(Override the destination or version with `$env:UMBRIX_INSTALL_DIR` or `$env:UMBRIX_VERSION = "v1.1.0"`; inspect [`install.ps1`](install.ps1) before running.)*
 
 ### Pre-Built Downloads (`v1.1.0`)
 
