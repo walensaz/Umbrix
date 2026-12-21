@@ -100,6 +100,7 @@ class WorkspaceTab(
     var indexingProgress: Double by mutableStateOf(session?.indexingProgressPercent() ?: 100.0)
     var indexingStatus: String by mutableStateOf(session?.indexingStatusText() ?: "Ready")
     var isIndexing: Boolean by mutableStateOf(session?.let { !it.isIndexingComplete() } ?: false)
+    var isClassifierComplete: Boolean by mutableStateOf(session?.isClassifierComplete() ?: false)
     var liveTotalLines: Long by mutableStateOf(session?.totalLines() ?: 0L)
 
     // --- Temporal Navigation & Focus Mode ---
@@ -134,6 +135,38 @@ class WorkspaceTab(
     fun collapseAllEvents() {
         isExpandAllActive = false
         expandedEventHeaders.clear()
+    }
+
+    /**
+     * Resolves the effective search match bitmap taking into account active temporal focus bounds,
+     * Full Event expansion (`≡ Full Event`), and Group by Timestamp collapsing (`⊞ Group by Time`).
+     */
+    fun resolveEffectiveSearchBitmap(): org.roaringbitmap.longlong.Roaring64NavigableMap? {
+        val currentResult = searchResult ?: return null
+        val baseBitmap = if (isTemporalFocusActive) {
+            val rangeBitmap = org.roaringbitmap.longlong.Roaring64NavigableMap()
+            rangeBitmap.addRange(temporalFocusStartLine, temporalFocusEndLine + 1L)
+            val copy = org.roaringbitmap.longlong.Roaring64NavigableMap()
+            copy.or(currentResult.matchingLines())
+            copy.and(rangeBitmap)
+            copy
+        } else {
+            currentResult.matchingLines()
+        }
+        val activeSession = session ?: return baseBitmap
+        return when {
+            isFullEventSearchMode -> activeSession.eventClassifier().expandMatchesToFullEvents(baseBitmap)
+            isGroupByTimestampActive -> {
+                val headersOnly = org.roaringbitmap.longlong.Roaring64NavigableMap()
+                val classifier = activeSession.eventClassifier()
+                val iter = baseBitmap.longIterator
+                while (iter.hasNext()) {
+                    headersOnly.addLong(classifier.parentEventForLine(iter.next()))
+                }
+                headersOnly
+            }
+            else -> baseBitmap
+        }
     }
 
     val selectionState: umbrix.ui.selection.TextSelectionState = umbrix.ui.selection.TextSelectionState()

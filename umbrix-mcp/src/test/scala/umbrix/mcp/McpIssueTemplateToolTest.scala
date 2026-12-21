@@ -52,4 +52,64 @@ class McpIssueTemplateToolTest extends FunSuite {
       session.close()
     }
   }
+
+  test("get_issue_template_schema, save_issue_template, and delete_issue_template support AI template authoring") {
+    val tempUserDir = Files.createTempDirectory("umbrix-mcp-user-tpl-")
+    umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+    try {
+      val registry = new ForensicToolRegistry(() => None)
+
+      val schemaRes = registry.executeTool("get_issue_template_schema", Map.empty)
+      assert(!schemaRes.isError)
+      val schemaText = schemaRes.content.get.head.text
+      assert(schemaText.contains("process_filter"))
+      assert(schemaText.contains("aggregate"))
+      assert(schemaText.contains("execution"))
+
+      // Reject invalid RE2 regex (lookahead is forbidden in RE2)
+      val invalidJson =
+        """{
+          |  "id": "bad-regex-tpl",
+          |  "name": "Bad Regex",
+          |  "rules": [{ "id": "r1", "name": "Lookahead", "query": "(?=foo)bar", "isRegex": true }]
+          |}""".stripMargin
+      val badRes = registry.executeTool("save_issue_template", Map("template_json" -> invalidJson))
+      assert(badRes.isError)
+
+      // Save valid template
+      val validJson =
+        """{
+          |  "id": "ai-created-order-check",
+          |  "name": "AI Order Latency Check",
+          |  "tags": ["orders", "ai"],
+          |  "rules": [
+          |    {
+          |      "id": "r1",
+          |      "name": "Slow Order",
+          |      "ruleType": "process_filter",
+          |      "query": "order=",
+          |      "extractPattern": "latency=(\\d+)",
+          |      "valueGroup": 1,
+          |      "postFilterMetric": "value",
+          |      "postFilterOp": ">",
+          |      "postFilterValue": "500"
+          |    }
+          |  ]
+          |}""".stripMargin
+      val saveRes = registry.executeTool("save_issue_template", Map("template_json" -> validJson))
+      assert(!saveRes.isError, s"Expected save to succeed: ${saveRes.content}")
+
+      val getRes = registry.executeTool("get_issue_template", Map("template_id" -> "ai-created-order-check"))
+      assert(!getRes.isError)
+      assert(getRes.content.get.head.text.contains("process_filter"))
+
+      val delRes = registry.executeTool("delete_issue_template", Map("template_id" -> "ai-created-order-check"))
+      assert(!delRes.isError)
+      assert(registry.executeTool("get_issue_template", Map("template_id" -> "ai-created-order-check")).isError)
+    } finally {
+      umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      tempUserDir.toFile.listFiles().foreach(_.delete())
+      tempUserDir.toFile.delete()
+    }
+  }
 }

@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import scala.collection.mutable
 import umbrix.core.session.LogSession
-import umbrix.core.templates.{DiagnosticTemplateEngine, DiagnosticTemplateJson, DiagnosticTemplateRepository}
+import umbrix.core.templates.{DiagnosticTemplateEngine, DiagnosticTemplateJson, DiagnosticTemplateRepository, DiagnosticTemplateSchema}
 import umbrix.core.types.{EpochMicros, LineIndex}
 import umbrix.mcp.dlp.DlpSanitizer
 import umbrix.mcp.protocol.*
@@ -99,11 +99,40 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
     ),
     McpToolDefinition(
       name = "run_issue_template",
-      description = "Runs a diagnostic issue template against the currently open log session and returns flagged rules, hit counts, sample lines, and remediation hints.",
+      description = "Runs a diagnostic issue template against the currently open log session and returns flagged rules, hit counts, aggregation/execution metrics, sample lines, and remediation hints.",
       inputSchema = McpToolInputSchema(
         properties = Map(
           "template_id" -> McpToolParamProperty(`type` = "string", description = "Template ID or name to execute"),
           "max_samples" -> McpToolParamProperty(`type` = "integer", description = "Maximum sample hit lines per flagged rule (default: 5)")
+        ),
+        required = List("template_id")
+      )
+    ),
+    McpToolDefinition(
+      name = "get_issue_template_schema",
+      description = "Returns the canonical AI authoring guide, JSON schema, RE2 regex rules, and worked examples for creating Umbrix diagnostic issue templates (match, process_filter, aggregate, execution).",
+      inputSchema = McpToolInputSchema(
+        properties = Map.empty,
+        required = Nil
+      )
+    ),
+    McpToolDefinition(
+      name = "save_issue_template",
+      description = "Validates (schema + ReDoS-safe RE2 compilation) and saves a new or updated diagnostic issue template JSON into the user's Umbrix templates directory.",
+      inputSchema = McpToolInputSchema(
+        properties = Map(
+          "template_json" -> McpToolParamProperty(`type` = "string", description = "Complete portable JSON definition of the diagnostic issue template"),
+          "overwrite" -> McpToolParamProperty(`type` = "boolean", description = "Whether to overwrite an existing user template with the same ID (default: true)")
+        ),
+        required = List("template_json")
+      )
+    ),
+    McpToolDefinition(
+      name = "delete_issue_template",
+      description = "Deletes a user-saved diagnostic issue template by ID (built-in presets cannot be deleted).",
+      inputSchema = McpToolInputSchema(
+        properties = Map(
+          "template_id" -> McpToolParamProperty(`type` = "string", description = "Template ID to delete from user storage")
         ),
         required = List("template_id")
       )
@@ -135,6 +164,12 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
         handleListIssueTemplates(args)
       case "get_issue_template" =>
         handleGetIssueTemplate(args)
+      case "get_issue_template_schema" =>
+        handleGetIssueTemplateSchema()
+      case "save_issue_template" =>
+        handleSaveIssueTemplate(args)
+      case "delete_issue_template" =>
+        handleDeleteIssueTemplate(args)
       case _ =>
         sessionProvider() match {
           case None =>
@@ -431,6 +466,43 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
             isError = true
           )
       }
+    }
+  }
+
+  private def handleGetIssueTemplateSchema(): McpResult = {
+    McpResult(content = Some(List(McpContentItem(text = DiagnosticTemplateSchema.aiSkillPrompt))))
+  }
+
+  private def handleSaveIssueTemplate(args: Map[String, String]): McpResult = {
+    val rawJson = args.getOrElse("template_json", "").trim
+    val overwrite = args.get("overwrite").map(_.trim.equalsIgnoreCase("true")).getOrElse(true)
+    if (rawJson.isEmpty) {
+      McpResult(content = Some(List(McpContentItem(text = "Error: 'template_json' parameter is required."))), isError = true)
+    } else {
+      DiagnosticTemplateRepository.importTemplateFromJson(rawJson, overwrite = overwrite) match {
+        case Right(saved) =>
+          McpResult(
+            content = Some(List(McpContentItem(
+              text = s"Successfully saved diagnostic template '${saved.name}' (id: '${saved.id}', ${saved.rules.size} rule(s)) to ${DiagnosticTemplateRepository.userTemplatesDirectory}."
+            )))
+          )
+        case Left(errMsg) =>
+          McpResult(content = Some(List(McpContentItem(text = s"Validation failed: $errMsg"))), isError = true)
+      }
+    }
+  }
+
+  private def handleDeleteIssueTemplate(args: Map[String, String]): McpResult = {
+    val templateId = args.getOrElse("template_id", "").trim
+    if (templateId.isEmpty) {
+      McpResult(content = Some(List(McpContentItem(text = "Error: 'template_id' parameter is required."))), isError = true)
+    } else if (DiagnosticTemplateRepository.deleteUserTemplate(templateId)) {
+      McpResult(content = Some(List(McpContentItem(text = s"Deleted user diagnostic template '$templateId'."))))
+    } else {
+      McpResult(
+        content = Some(List(McpContentItem(text = s"No user template found with ID '$templateId' (built-in templates cannot be deleted)."))),
+        isError = true
+      )
     }
   }
 

@@ -3,10 +3,8 @@ package umbrix.ui.viewport
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.ScrollbarStyle
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,6 +47,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -88,7 +87,8 @@ fun LogViewportCanvas(
     onNewScratchpadFromSelection: ((String) -> Unit)? = null,
     onOpenFile: (() -> Unit)? = null,
     onNewScratchpad: (() -> Unit)? = null,
-    onToggleBookmarkFilter: (() -> Unit)? = null
+    onToggleBookmarkFilter: (() -> Unit)? = null,
+    onCopy: (() -> Boolean)? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -132,6 +132,8 @@ fun LogViewportCanvas(
             }
         }
 
+        val isClassifierComplete = tab?.isClassifierComplete == true
+
         val effectiveSearchBitmap = remember(
             searchResult,
             isTemporalFocusActive,
@@ -139,35 +141,9 @@ fun LogViewportCanvas(
             tab?.temporalFocusEndLine,
             isFullEventSearchMode,
             isGroupByTimestampActive,
-            session?.isClassifierComplete()
+            isClassifierComplete
         ) {
-            if (searchResult == null) null
-            else {
-                val baseBitmap = if (isTemporalFocusActive && tab != null) {
-                    val rangeBitmap = org.roaringbitmap.longlong.Roaring64NavigableMap()
-                    rangeBitmap.addRange(tab.temporalFocusStartLine, tab.temporalFocusEndLine + 1L)
-                    val copy = org.roaringbitmap.longlong.Roaring64NavigableMap()
-                    copy.or(searchResult.matchingLines())
-                    copy.and(rangeBitmap)
-                    copy
-                } else {
-                    searchResult.matchingLines()
-                }
-                if (session != null && isFullEventSearchMode) {
-                    session.eventClassifier().expandMatchesToFullEvents(baseBitmap)
-                } else if (session != null && isGroupByTimestampActive) {
-                    // Collapse matched lines to their unique timestamped event headers so each event renders once
-                    val headersOnly = org.roaringbitmap.longlong.Roaring64NavigableMap()
-                    val classifier = session.eventClassifier()
-                    val iter = baseBitmap.longIterator
-                    while (iter.hasNext()) {
-                        headersOnly.addLong(classifier.parentEventForLine(iter.next()))
-                    }
-                    headersOnly
-                } else {
-                    baseBitmap
-                }
-            }
+            tab?.resolveEffectiveSearchBitmap()
         }
 
         val groupedHeadersView: FilteredLineView? = remember(
@@ -176,7 +152,7 @@ fun LogViewportCanvas(
             isTemporalFocusActive,
             tab?.temporalFocusStartLine,
             tab?.temporalFocusEndLine,
-            session?.isClassifierComplete(),
+            isClassifierComplete,
             tab?.liveTotalLines
         ) {
             if (isGroupedHeadersMode && session != null) {
@@ -280,14 +256,8 @@ fun LogViewportCanvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .focusRequester(viewportFocusRequester)
-                    .focusable()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        onFocusViewport()
-                    }
+                    .testTag("log-viewport")
+                    // Key-input modifiers must precede focusable() so onKeyEvent is an ancestor of the FocusTarget.
                     .viewportScrollAndKeyInput(
                         tab = tab,
                         totalLinesCount = totalLinesCount,
@@ -295,8 +265,19 @@ fun LogViewportCanvas(
                         rowHeightPx = rowHeightPx,
                         horizontalScrollState = horizontalScrollState,
                         coroutineScope = coroutineScope,
-                        onCopy = { umbrix.ui.screen.MainScreenTabCoordinator.copyTabSelectionOrLineToClipboard(tab) }
+                        onCopy = {
+                            onCopy?.invoke()
+                                ?: umbrix.ui.screen.MainScreenTabCoordinator.copyTabSelectionOrLineToClipboard(
+                                    tab = tab,
+                                    activeFilteredView = filteredView
+                                )
+                        }
                     )
+                    .focusRequester(viewportFocusRequester)
+                    .focusable()
+                    .onPointerEvent(PointerEventType.Press) {
+                        onFocusViewport()
+                    }
             ) {
                 val showLineNumbers = SettingsManager.currentSettings.showLineNumbers
                 val maxLineDigits = totalLinesCount.toString().length.coerceAtLeast(4)

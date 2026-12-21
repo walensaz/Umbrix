@@ -31,22 +31,63 @@ object DiagnosticSeverity {
 }
 
 /**
+ * Evaluation mode for a [DiagnosticRule].
+ */
+enum DiagnosticRuleType(val id: String, val displayLabel: String) {
+  case Match extends DiagnosticRuleType("match", "Match")
+  case Aggregate extends DiagnosticRuleType("aggregate", "Aggregate / Timing")
+  case Execution extends DiagnosticRuleType("execution", "Execution Check")
+  case ProcessFilter extends DiagnosticRuleType("process_filter", "Process → Filter")
+}
+
+object DiagnosticRuleType {
+  def fromId(rawId: String): DiagnosticRuleType = {
+    if (rawId == null) {
+      DiagnosticRuleType.Match
+    } else {
+      rawId.trim.toLowerCase match {
+        case "aggregate" | "timing" | "metric" => DiagnosticRuleType.Aggregate
+        case "execution" | "sequence" | "pair" => DiagnosticRuleType.Execution
+        case "process_filter" | "pipeline" | "filter" => DiagnosticRuleType.ProcessFilter
+        case _ => DiagnosticRuleType.Match
+      }
+    }
+  }
+}
+
+/**
  * Single check/rule inside a shareable diagnostic issue template.
  *
- * Uses Umbrix's ReDoS-immune query engine (`QueryAst` / RE2J / SIMD literal search).
+ * Uses Umbrix's ReDoS-immune query engine (`QueryAst` / RE2J / SIMD literal search)
+ * and supports literal/regex/query matching, numeric/timing aggregation, start/end execution
+ * checks, and process-then-filter pipelines.
  */
 final case class DiagnosticRule(
   id: String,
   name: String,
   description: String = "",
-  query: String,
+  query: String = "",
   isRegex: Boolean = false,
   isQueryMode: Boolean = false,
   matchCase: Boolean = false,
   severity: DiagnosticSeverity = DiagnosticSeverity.High,
   minMatchThreshold: Long = 1L,
   remediationHint: String = "",
-  runbookUrl: String = ""
+  runbookUrl: String = "",
+  ruleType: DiagnosticRuleType = DiagnosticRuleType.Match,
+  includeFullEvent: Boolean = false,
+  extractPattern: String = "",
+  valueGroup: Int = 1,
+  groupByGroup: Int = 0,
+  valueUnit: String = "",
+  postFilterMetric: String = "",
+  postFilterOp: String = "",
+  postFilterValue: String = "",
+  startPattern: String = "",
+  endPattern: String = "",
+  correlationGroup: Int = 1,
+  maxDurationMs: Long = -1L,
+  flagIncomplete: Boolean = false
 )
 
 /**

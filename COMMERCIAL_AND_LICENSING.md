@@ -1,13 +1,13 @@
 # Licensing & Plans
 
-## Why Umbrix Is Free Right Now
+## Free Forever for Personal, OSS & Evaluation (Plus Early-Release Access)
 
-Umbrix is currently in **early public release / beta (`v1.0.x`)** and **there is no charge to use it right now**.
+Umbrix is **permanently free** for personal projects, open-source work, academic/educational use, unlimited evaluation, and emergency outage triage—with **no subscriptions, no DRM, no telemetry, and no file-size limits**.
 
-Specifically:
+During early public release (`v1.x`), **all usage (including commercial) is free**:
 - **Still stabilizing:** We are actively polishing cross-platform builds, UI edge cases, and real-world log workflows based on early user feedback.
 - **Not code-signed yet:** Windows and macOS binaries are currently unsigned while release pipelines and certificates are still being set up.
-- **No checkout or license keys yet:** There are no payment links, license servers, trial timers, or DRM.
+- **No DRM or license gates:** There are no trial timers, license servers, feature paywalls, or phone-home checks.
 
 If you download or build Umbrix today, just use it—at home or at work—and feel free to file bug reports or pull requests if you run into rough edges.
 

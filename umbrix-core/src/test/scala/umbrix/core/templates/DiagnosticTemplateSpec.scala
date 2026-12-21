@@ -117,6 +117,104 @@ class DiagnosticTemplateSpec extends FunSuite {
     }
   }
 
+  test("DiagnosticTemplateEngine evaluates Aggregate, ProcessFilter, and Execution rules with JSON round-trip") {
+    val sampleLog =
+      """2026-09-22 10:00:00.000 INFO JobStarted orderId=ORD-1 endpoint=/checkout duration=120ms batchSize=50
+        |2026-09-22 10:00:01.000 INFO JobCompleted orderId=ORD-1 endpoint=/checkout duration=180ms batchSize=200
+        |2026-09-22 10:00:02.000 INFO JobStarted orderId=ORD-2 endpoint=/payment duration=650ms batchSize=1500
+        |2026-09-22 10:00:10.000 INFO JobCompleted orderId=ORD-2 endpoint=/payment duration=820ms batchSize=1800
+        |2026-09-22 10:00:11.000 INFO JobStarted orderId=ORD-3 endpoint=/payment duration=900ms batchSize=2000
+        |""".stripMargin
+
+    val tempFile = File.createTempFile("umbrix-template-v2-", ".log")
+    tempFile.deleteOnExit()
+    Files.writeString(tempFile.toPath, sampleLog, StandardCharsets.UTF_8)
+
+    val template = DiagnosticTemplate(
+      id = "orders-v2-check",
+      name = "Orders v2 Analytics",
+      description = "Tests aggregate, process_filter, and execution checks",
+      tags = List("orders", "latency"),
+      rules = List(
+        DiagnosticRule(
+          id = "agg-latency",
+          name = "Slow Endpoint Latency (avg > 500ms)",
+          ruleType = DiagnosticRuleType.Aggregate,
+          query = "duration=",
+          extractPattern = "endpoint=(\\S+).*duration=(\\d+)ms",
+          valueGroup = 2,
+          groupByGroup = 1,
+          valueUnit = "ms",
+          postFilterMetric = "avg",
+          postFilterOp = ">",
+          postFilterValue = "500",
+          severity = DiagnosticSeverity.High
+        ),
+        DiagnosticRule(
+          id = "filter-batch",
+          name = "Large Batch (> 1000)",
+          ruleType = DiagnosticRuleType.ProcessFilter,
+          query = "batchSize=",
+          extractPattern = "batchSize=(\\d+)",
+          valueGroup = 1,
+          postFilterMetric = "value",
+          postFilterOp = ">",
+          postFilterValue = "1000",
+          severity = DiagnosticSeverity.Medium
+        ),
+        DiagnosticRule(
+          id = "exec-orders",
+          name = "Slow or Incomplete Orders (> 5s)",
+          ruleType = DiagnosticRuleType.Execution,
+          startPattern = "JobStarted.*orderId=([A-Z0-9-]+)",
+          endPattern = "JobCompleted.*orderId=([A-Z0-9-]+)",
+          correlationGroup = 1,
+          maxDurationMs = 5000L,
+          flagIncomplete = true,
+          severity = DiagnosticSeverity.Critical
+        )
+      )
+    )
+
+    // Verify JSON round-trip and validation
+    val json = DiagnosticTemplateJson.toJson(template)
+    val parsed = DiagnosticTemplateJson.fromJson(json).flatMap(DiagnosticTemplateJson.validateTemplate)
+    assert(parsed.isRight, s"Expected valid round-trip JSON, got: $parsed")
+    val roundTripped = parsed.toOption.get
+    assertEquals(roundTripped.rules.size, 3)
+    assertEquals(roundTripped.rules(0).ruleType, DiagnosticRuleType.Aggregate)
+    assertEquals(roundTripped.rules(1).ruleType, DiagnosticRuleType.ProcessFilter)
+    assertEquals(roundTripped.rules(2).ruleType, DiagnosticRuleType.Execution)
+
+    val session = LogSession.open(tempFile.toPath)
+    try {
+      val report = DiagnosticTemplateEngine.evaluate(session, roundTripped, maxSamplesPerRule = 5)
+      assertEquals(report.flaggedRuleCount, 3)
+
+      // 1. Aggregate: /payment avg is (650+820+900)/3 = 790 > 500 (3 lines); /checkout avg is 150 <= 500
+      val aggRes = report.ruleResults(0)
+      assert(aggRes.isFlagged)
+      assertEquals(aggRes.matchCount, 3L)
+      assert(aggRes.metricsSummary.exists(s => s.contains("/payment") && s.contains("[FLAGGED]")))
+
+      // 2. ProcessFilter: batchSize > 1000 matches lines 2, 3, 4 (3 lines)
+      val pfRes = report.ruleResults(1)
+      assert(pfRes.isFlagged)
+      assertEquals(pfRes.matchCount, 3L)
+      assert(!pfRes.matchingLines.contains(0L))
+      assert(pfRes.matchingLines.contains(2L))
+
+      // 3. Execution: ORD-1 took 1s (ok), ORD-2 took 8s (> 5s slow), ORD-3 incomplete
+      val execRes = report.ruleResults(2)
+      assert(execRes.isFlagged)
+      assert(execRes.metricsSummary.exists(_.contains("incomplete=1")))
+      assert(execRes.metricsSummary.exists(_.contains("slow(> 5000ms)=1")))
+      assert(execRes.matchingLines.contains(4L)) // ORD-3 incomplete start line
+    } finally {
+      session.close()
+    }
+  }
+
   private def deleteRecursively(file: File): Unit = {
     if (file.isDirectory) {
       val children = file.listFiles()

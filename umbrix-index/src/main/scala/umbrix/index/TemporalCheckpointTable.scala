@@ -17,7 +17,8 @@ class TemporalCheckpointTable(
   val lineIndices: LongArrayList,
   val epochMicros: LongArrayList,
   val totalLines: LineIndex = LineIndex.Zero,
-  val hasDateComponent: Boolean = true
+  val hasDateComponent: Boolean = true,
+  val detectedFormat: Int = TemporalCheckpointBuilder.FormatUnknown
 ) {
 
   /** Number of recorded temporal checkpoints. */
@@ -236,6 +237,297 @@ class TemporalCheckpointTable(
         }
       }
     }
+  }
+
+  /**
+   * Resolves the exact bounding line indices `[startLine, endLine]` for a wall-clock time range
+   * by using O(log N) checkpoint bracketing followed by zero-heap off-heap binary search within
+   * the start and end boundary buckets (≤ 26 line probes total).
+   *
+   * Eliminates coarse 8,192-line bucket bleed so single-day and multi-day temporal scans never
+   * pull in earlier days or timestamps outside `[startMicros, endMicros]`, while keeping trailing
+   * continuation lines of the final in-range multi-line event intact.
+   */
+  def seekExactLineRange(
+    indexer: PhysicalLineIndexer,
+    startMicros: EpochMicros,
+    endMicros: EpochMicros
+  ): (LineIndex, LineIndex) = {
+    val total: Long = if (indexer != null) indexer.totalLines.value else totalLines.value
+    if (epochMicros.isEmpty || total <= 0L || indexer == null) {
+      seekLineRange(startMicros, endMicros)
+    } else {
+      val queryStartMicros: Long = math.min(startMicros.value, endMicros.value)
+      val queryEndMicros: Long = math.max(startMicros.value, endMicros.value)
+      val maxLineBound: Long = total - 1L
+
+      if (queryStartMicros <= minMicrosVal && queryEndMicros >= maxMicrosVal) {
+        (LineIndex.Zero, LineIndex(maxLineBound))
+      } else if (isMonotonic) {
+        val cpCount: Int = epochMicros.size()
+        val startCpIdx: Int = floorSearchIndex(cpCount, queryStartMicros)(idx => epochMicros.getLong(idx))
+        val endCpIdx: Int = ceilSearchIndex(cpCount, queryEndMicros)(idx => epochMicros.getLong(idx))
+
+        // Start bracket: [line(startCpIdx), line(startCpIdx + 1) or maxLineBound]
+        val startBracketLo: Long = if (queryStartMicros <= minMicrosVal) 0L else lineIndices.getLong(startCpIdx)
+        val startBracketHi: Long = if (startCpIdx + 1 < cpCount) {
+          math.min(maxLineBound, lineIndices.getLong(startCpIdx + 1))
+        } else {
+          maxLineBound
+        }
+
+        // End bracket: [line(endCpIdx - 1) or 0, line(endCpIdx) or maxLineBound]
+        val endBracketLo: Long = if (endCpIdx > 0) lineIndices.getLong(endCpIdx - 1) else 0L
+        val endBracketHi: Long = if (queryEndMicros >= maxMicrosVal || endCpIdx >= cpCount - 1) {
+          maxLineBound
+        } else {
+          math.min(maxLineBound, lineIndices.getLong(endCpIdx))
+        }
+
+        val refinedStart: Long = if (queryStartMicros <= minMicrosVal) {
+          0L
+        } else if (epochMicros.getLong(startCpIdx) == queryStartMicros) {
+          lineIndices.getLong(startCpIdx)
+        } else {
+          refineFirstLineAtOrAfter(indexer, startBracketLo, startBracketHi, queryStartMicros)
+        }
+
+        val refinedEndHeader: Long = if (queryEndMicros >= maxMicrosVal) {
+          maxLineBound
+        } else if (epochMicros.getLong(endCpIdx) == queryEndMicros) {
+          lineIndices.getLong(endCpIdx)
+        } else {
+          refineLastLineAtOrBefore(indexer, math.max(refinedStart, endBracketLo), endBracketHi, queryEndMicros)
+        }
+
+        val refinedEnd: Long = if (epochMicros.getLong(endCpIdx) == queryEndMicros) {
+          refinedEndHeader
+        } else {
+          extendTrailingContinuations(indexer, refinedEndHeader, maxLineBound, queryEndMicros)
+        }
+        if (refinedEnd < refinedStart) {
+          (LineIndex(refinedStart), LineIndex(refinedStart))
+        } else {
+          (LineIndex(refinedStart), LineIndex(refinedEnd))
+        }
+      } else {
+        // Non-monotonic / out-of-order logs: find checkpoints strictly inside [queryStartMicros, queryEndMicros]
+        // without pulling in a disjoint earlier-day checkpoint via floorSearchIndex.
+        val size: Int = sortedTimestamps.length
+        val firstInRangeSorted: Int = lowerBoundLong(size, queryStartMicros)(idx => sortedTimestamps(idx))
+        val lastInRangeSorted: Int = upperBoundLong(size, queryEndMicros)(idx => sortedTimestamps(idx)) - 1
+
+        if (firstInRangeSorted > lastInRangeSorted || firstInRangeSorted >= size || lastInRangeSorted < 0) {
+          // Query falls strictly between two checkpoints: refine within the single enclosing checkpoint bracket
+          val (coarseStart, coarseEnd) = seekLineRange(startMicros, endMicros)
+          val lo = coarseStart.value.max(0L).min(maxLineBound)
+          val hi = coarseEnd.value.max(lo).min(maxLineBound)
+          val refinedStart = refineFirstLineAtOrAfter(indexer, lo, hi, queryStartMicros)
+          val refinedEndHeader = refineLastLineAtOrBefore(indexer, refinedStart, hi, queryEndMicros)
+          val refinedEnd = extendTrailingContinuations(indexer, refinedEndHeader, maxLineBound, queryEndMicros)
+          (LineIndex(refinedStart), LineIndex(math.max(refinedStart, refinedEnd)))
+        } else {
+          var minCpLine: Long = Long.MaxValue
+          var maxCpLine: Long = Long.MinValue
+          var minCpIdx: Int = Int.MaxValue
+          var maxCpIdx: Int = -1
+          var sIdx: Int = firstInRangeSorted
+          while (sIdx <= lastInRangeSorted) {
+            val cpIdx = sortedCpIndices(sIdx)
+            val cpLine = lineIndices.getLong(cpIdx)
+            if (cpLine < minCpLine) {
+              minCpLine = cpLine
+              minCpIdx = cpIdx
+            }
+            if (cpLine > maxCpLine) {
+              maxCpLine = cpLine
+              maxCpIdx = cpIdx
+            }
+            sIdx += 1
+          }
+
+          val startSearchLo: Long = if (minCpIdx > 0) lineIndices.getLong(minCpIdx - 1) else 0L
+          val endSearchHi: Long = if (maxCpIdx >= 0 && maxCpIdx + 1 < lineIndices.size()) {
+            math.min(maxLineBound, lineIndices.getLong(maxCpIdx + 1))
+          } else {
+            maxLineBound
+          }
+
+          val refinedStart = refineFirstLineAtOrAfter(indexer, startSearchLo, minCpLine, queryStartMicros)
+          val refinedEndHeader = refineLastLineAtOrBefore(indexer, maxCpLine, endSearchHi, queryEndMicros)
+          val refinedEnd = extendTrailingContinuations(indexer, refinedEndHeader, maxLineBound, queryEndMicros)
+          (LineIndex(refinedStart), LineIndex(math.max(refinedStart, refinedEnd)))
+        }
+      }
+    }
+  }
+
+  private def parseTimestampAtLine(indexer: PhysicalLineIndexer, lineIndex: Long): Option[Long] = {
+    val fileSize: Long = indexer.storageReader.sizeBytes
+    val offset: Long = indexer.byteOffsetForLine(LineIndex(lineIndex)).value
+    val remaining: Long = fileSize - offset
+    if (remaining <= 0L) {
+      None
+    } else {
+      val slice = indexer.storageReader.readSlice(offset, math.min(remaining, 128L))
+      TemporalCheckpointBuilder.tryParseTimestamp(slice, detectedFormat)
+    }
+  }
+
+  /**
+   * Resolves the timestamp for `probeLine` by checking `probeLine` first, then walking backward
+   * (up to 128 lines, bounded by `lo`) to find its enclosing event header if `probeLine` is a
+   * continuation line, and finally stepping forward if no header precedes it in `[lo, probeLine]`.
+   */
+  private def resolveLineTimestamp(
+    indexer: PhysicalLineIndexer,
+    probeLine: Long,
+    lo: Long,
+    hi: Long
+  ): Option[(Long, Long)] = {
+    parseTimestampAtLine(indexer, probeLine) match {
+      case Some(ts) => Some((probeLine, ts))
+      case None =>
+        val minBack: Long = math.max(lo, probeLine - 128L)
+        var back: Long = probeLine - 1L
+        var found: Option[(Long, Long)] = None
+        while (back >= minBack && found.isEmpty) {
+          parseTimestampAtLine(indexer, back) match {
+            case Some(ts) => found = Some((back, ts))
+            case None => back -= 1L
+          }
+        }
+        if (found.isDefined) {
+          found
+        } else {
+          val maxFwd: Long = math.min(hi, probeLine + 128L)
+          var fwd: Long = probeLine + 1L
+          while (fwd <= maxFwd && found.isEmpty) {
+            parseTimestampAtLine(indexer, fwd) match {
+              case Some(ts) => found = Some((fwd, ts))
+              case None => fwd += 1L
+            }
+          }
+          found
+        }
+    }
+  }
+
+  /** Binary searches `[lo, hi]` for the first timestamped line with `ts >= targetMicros`. */
+  private def refineFirstLineAtOrAfter(
+    indexer: PhysicalLineIndexer,
+    loBound: Long,
+    hiBound: Long,
+    targetMicros: Long
+  ): Long = {
+    var lo: Long = loBound
+    var hi: Long = hiBound
+    var best: Long = hiBound
+    var foundAny: Boolean = false
+
+    while (lo <= hi) {
+      val mid: Long = lo + ((hi - lo) >>> 1)
+      resolveLineTimestamp(indexer, mid, lo, hi) match {
+        case Some((resolvedLine, ts)) =>
+          if (ts >= targetMicros) {
+            best = resolvedLine
+            foundAny = true
+            hi = resolvedLine - 1L
+          } else {
+            lo = math.max(mid + 1L, resolvedLine + 1L)
+          }
+        case None =>
+          // No timestamped lines anywhere in the local window around mid
+          lo = mid + 1L
+      }
+    }
+    if (foundAny) best else hiBound
+  }
+
+  /** Binary searches `[lo, hi]` for the last timestamped line with `ts <= targetMicros`. */
+  private def refineLastLineAtOrBefore(
+    indexer: PhysicalLineIndexer,
+    loBound: Long,
+    hiBound: Long,
+    targetMicros: Long
+  ): Long = {
+    var lo: Long = loBound
+    var hi: Long = hiBound
+    var best: Long = loBound
+    var foundAny: Boolean = false
+
+    while (lo <= hi) {
+      val mid: Long = lo + ((hi - lo) >>> 1)
+      resolveLineTimestamp(indexer, mid, lo, hi) match {
+        case Some((resolvedLine, ts)) =>
+          if (ts <= targetMicros) {
+            best = resolvedLine
+            foundAny = true
+            lo = math.max(mid + 1L, resolvedLine + 1L)
+          } else {
+            hi = resolvedLine - 1L
+          }
+        case None =>
+          hi = mid - 1L
+      }
+    }
+    if (foundAny) best else loBound
+  }
+
+  /** Includes trailing continuation lines (lines without timestamps) belonging to `endHeaderLine`. */
+  private def extendTrailingContinuations(
+    indexer: PhysicalLineIndexer,
+    endHeaderLine: Long,
+    maxLineBound: Long,
+    queryEndMicros: Long
+  ): Long = {
+    var cur: Long = endHeaderLine
+    var steps: Int = 0
+    var done: Boolean = false
+    while (cur < maxLineBound && steps < 512 && !done) {
+      val nextLine = cur + 1L
+      parseTimestampAtLine(indexer, nextLine) match {
+        case Some(nextTs) =>
+          if (nextTs <= queryEndMicros) {
+            cur = nextLine
+            steps += 1
+          } else {
+            done = true
+          }
+        case None =>
+          cur = nextLine
+          steps += 1
+      }
+    }
+    cur
+  }
+
+  private inline def lowerBoundLong(size: Int, target: Long)(inline valueAt: Int => Long): Int = {
+    var lo: Int = 0
+    var hi: Int = size
+    while (lo < hi) {
+      val mid: Int = (lo + hi) >>> 1
+      if (valueAt(mid) < target) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    lo
+  }
+
+  private inline def upperBoundLong(size: Int, target: Long)(inline valueAt: Int => Long): Int = {
+    var lo: Int = 0
+    var hi: Int = size
+    while (lo < hi) {
+      val mid: Int = (lo + hi) >>> 1
+      if (valueAt(mid) <= target) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    lo
   }
 
   /**

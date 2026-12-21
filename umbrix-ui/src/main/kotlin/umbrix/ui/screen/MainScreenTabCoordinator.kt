@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import umbrix.core.diagnostics.ForensicErrorReportGenerator
 import umbrix.core.diagnostics.ForensicReportContext
 import umbrix.core.session.LogSession
+import umbrix.core.view.FilteredLineView
 import umbrix.ui.dialog.ActiveDialog
 import umbrix.ui.dialog.FormatOpenPolicy
 import umbrix.ui.docking.DockDropZone
@@ -221,11 +222,13 @@ class MainScreenTabCoordinator(
                                     newTab.indexingProgress = newSession.indexingProgressPercent()
                                     newTab.indexingStatus = newSession.indexingStatusText()
                                     newTab.liveTotalLines = newSession.totalLines()
+                                    newTab.isClassifierComplete = newSession.isClassifierComplete()
                                 }
                             }
                             withContext(Dispatchers.Main) {
                                 newTab.indexingProgress = 100.0
                                 newTab.isIndexing = false
+                                newTab.isClassifierComplete = true
                                 setIsIndexingActive(false)
                                 val finalLines = formatNumberWithCommas(newSession.totalLines())
                                 val eventsFormatted = formatNumberWithCommas(newSession.totalEvents())
@@ -237,6 +240,7 @@ class MainScreenTabCoordinator(
                     }
         } else {
             newTab.isIndexing = false
+            newTab.isClassifierComplete = newSession.isClassifierComplete()
             setIsIndexingActive(false)
         }
     }
@@ -608,18 +612,25 @@ class MainScreenTabCoordinator(
 
     companion object {
         /**
-         * Copies the active text selection or selected log line from [tab] to the system clipboard.
+         * Copies the active text selection or selected log line from [tab] to the system clipboard
+         * (or [clipboardWriter] when injected for headless tests).
          * Shared between explicit menu/palette actions and focused log viewport `Ctrl/Cmd+C` handling.
          */
         fun copyTabSelectionOrLineToClipboard(
             tab: WorkspaceTab,
-            onStatusMessage: ((String) -> Unit)? = null
+            onStatusMessage: ((String) -> Unit)? = null,
+            activeFilteredView: FilteredLineView? = null,
+            clipboardWriter: (String) -> Unit = { text ->
+                val selection = StringSelection(text)
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+            }
         ): Boolean {
             val session = tab.session ?: return false
             if (tab.selectionState.hasSelection()) {
                 try {
-                    val filteredView = if (tab.isFilteredView && tab.searchResult != null) {
-                        session.createFilteredView(tab.searchResult!!.matchingLines())
+                    val filteredView = activeFilteredView ?: if (tab.isFilteredView && tab.searchResult != null) {
+                        val effective = tab.resolveEffectiveSearchBitmap() ?: tab.searchResult!!.matchingLines()
+                        session.createFilteredView(effective)
                     } else null
                     val temporalStart = if (filteredView == null && tab.isTemporalFocusActive) tab.temporalFocusStartLine else 0L
                     val virtualLineCount = ViewportCoordinateMapper.virtualLineCount(
@@ -642,8 +653,7 @@ class MainScreenTabCoordinator(
                         session.getLineText(physicalLine, ViewportState.MAX_SHAPED_CHARS)
                     })
                     if (selectedText.isNotEmpty()) {
-                        val selection = StringSelection(selectedText)
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+                        clipboardWriter(selectedText)
                         val message = "Copied ${formatNumberWithCommas(selectedText.length.toLong())} characters to clipboard."
                         onStatusMessage?.invoke(message)
                         ToastManager.success(message)
@@ -667,8 +677,7 @@ class MainScreenTabCoordinator(
 
                     if (lineText.isNotEmpty()) {
                         try {
-                            val selection = StringSelection(lineText)
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+                            clipboardWriter(lineText)
                             val message = "Copied line ${formatNumberWithCommas(selectedLine + 1L)} to clipboard."
                             onStatusMessage?.invoke(message)
                             ToastManager.success(message)

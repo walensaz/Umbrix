@@ -121,9 +121,111 @@ object TemporalCheckpointBuilder {
       progressConsumer.accept(currentLineIndex.value.toDouble / totalLinesVal)
     }
 
+    appendTailCheckpoint(indexer, linesList, microsList, totalLines.value, activeFormat)
+
     progressConsumer.accept(1.0)
     val hasDateComponent: Boolean = activeFormat != FormatTimeOfDay
-    new TemporalCheckpointTable(linesList, microsList, totalLines, hasDateComponent)
+    new TemporalCheckpointTable(linesList, microsList, totalLines, hasDateComponent, activeFormat)
+  }
+
+  /**
+   * Ensures the final timestamped line near the end of the file is recorded as a checkpoint so
+   * `lastTimestamp` reflects the true end of the log (critical for small files < 8,192 lines and
+   * exact end-of-file scrubber bounds).
+   */
+  def appendTailCheckpoint(
+    indexer: PhysicalLineIndexer,
+    linesList: LongArrayList,
+    microsList: LongArrayList,
+    totalLinesCount: Long,
+    activeFormat: Int
+  ): Unit = {
+    if (totalLinesCount > 1L) {
+      val lastLineIdx: Long = totalLinesCount - 1L
+      val lastRecordedLine: Long = if (linesList.isEmpty) -1L else linesList.getLong(linesList.size() - 1)
+      if (lastRecordedLine < lastLineIdx) {
+        val fileSize: Long = indexer.storageReader.sizeBytes
+        val minProbeLine: Long = math.max(lastRecordedLine + 1L, lastLineIdx - 63L)
+        var probeLine: Long = lastLineIdx
+        var foundTail: Boolean = false
+        while (probeLine >= minProbeLine && !foundTail) {
+          val offset = indexer.byteOffsetForLine(LineIndex(probeLine)).value
+          val remaining = fileSize - offset
+          if (remaining > 0L) {
+            val slice = indexer.storageReader.readSlice(offset, remaining.min(MaxLineScanBytes))
+            tryParseTimestamp(slice, activeFormat) match {
+              case Some(tailMicros) =>
+                linesList.add(probeLine)
+                microsList.add(tailMicros)
+                foundTail = true
+              case None => ()
+            }
+          }
+          probeLine -= 1L
+        }
+      }
+    }
+  }
+
+  /**
+   * Attempts to parse a timestamp anchored at the start of a log line (offset 0, leading `[` or `(`,
+   * Google glog `I/W/E/F` prefix, or after a short leading log-level tag like `[INFO] ` / `ERROR `).
+   *
+   * Unlike `tryParseTimestamp` (which scans up to 48 bytes into the line), this avoids falsely
+   * matching timestamps embedded inside multi-line JSON, XML, SQL, or stack-trace continuation bodies.
+   */
+  def tryParseAnchoredHeaderTimestamp(segment: MemorySegment, requiredFormat: Int): Option[Long] = {
+    if (segment == MemorySegment.NULL || segment.byteSize() < 4L) {
+      None
+    } else {
+      val lineLength: Long = effectiveLineLength(segment)
+      if (lineLength < 4L) {
+        None
+      } else {
+        val direct = tryParseAtOffset(segment, 0L, lineLength, requiredFormat, null)
+        if (direct.isDefined) {
+          direct
+        } else {
+          // Allow single-character glog severity prefix (I/W/E/F + digit)
+          val firstByte = segment.get(ValueLayout.JAVA_BYTE, 0L)
+          val glogResult = if (lineLength >= 5L &&
+              (firstByte == 'I'.toByte || firstByte == 'W'.toByte || firstByte == 'E'.toByte || firstByte == 'F'.toByte) &&
+              isDigit(segment.get(ValueLayout.JAVA_BYTE, 1L))) {
+            tryParseAtOffset(segment, 1L, lineLength - 1L, requiredFormat, null)
+          } else {
+            None
+          }
+          if (glogResult.isDefined) {
+            glogResult
+          } else {
+            // Allow a single short leading level/tag token (e.g. "INFO ", "[ERROR] ", "WARN  ") up to 12 bytes
+            var pos: Long = 0L
+            val maxPrefixScan: Long = math.min(lineLength - 4L, 12L)
+            var foundSpace: Boolean = false
+            while (pos < maxPrefixScan && !foundSpace) {
+              val b = segment.get(ValueLayout.JAVA_BYTE, pos)
+              if (b == ' '.toByte || b == '\t'.toByte) {
+                foundSpace = true
+              } else {
+                pos += 1L
+              }
+            }
+            if (foundSpace && pos > 0L) {
+              while (pos < maxPrefixScan && (segment.get(ValueLayout.JAVA_BYTE, pos) == ' '.toByte || segment.get(ValueLayout.JAVA_BYTE, pos) == '\t'.toByte)) {
+                pos += 1L
+              }
+              if (pos < lineLength - 4L) {
+                tryParseAtOffset(segment, pos, lineLength - pos, requiredFormat, null)
+              } else {
+                None
+              }
+            } else {
+              None
+            }
+          }
+        }
+      }
+    }
   }
 
   /**

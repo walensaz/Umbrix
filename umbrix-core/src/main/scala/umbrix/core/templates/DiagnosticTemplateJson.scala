@@ -37,6 +37,42 @@ object DiagnosticTemplateJson {
       appendBooleanField(sb, "      ", "matchCase", rule.matchCase, trailingComma = true)
       appendStringField(sb, "      ", "severity", rule.severity.id, trailingComma = true)
       appendLongField(sb, "      ", "minMatchThreshold", rule.minMatchThreshold, trailingComma = true)
+      if (rule.ruleType != DiagnosticRuleType.Match) {
+        appendStringField(sb, "      ", "ruleType", rule.ruleType.id, trailingComma = true)
+      }
+      if (rule.includeFullEvent) {
+        appendBooleanField(sb, "      ", "includeFullEvent", rule.includeFullEvent, trailingComma = true)
+      }
+      if (rule.extractPattern.nonEmpty) {
+        appendStringField(sb, "      ", "extractPattern", rule.extractPattern, trailingComma = true)
+        appendLongField(sb, "      ", "valueGroup", rule.valueGroup.toLong, trailingComma = true)
+        if (rule.groupByGroup > 0) {
+          appendLongField(sb, "      ", "groupByGroup", rule.groupByGroup.toLong, trailingComma = true)
+        }
+        if (rule.valueUnit.nonEmpty) {
+          appendStringField(sb, "      ", "valueUnit", rule.valueUnit, trailingComma = true)
+        }
+      }
+      if (rule.postFilterMetric.nonEmpty || rule.postFilterOp.nonEmpty || rule.postFilterValue.nonEmpty) {
+        appendStringField(sb, "      ", "postFilterMetric", rule.postFilterMetric, trailingComma = true)
+        appendStringField(sb, "      ", "postFilterOp", rule.postFilterOp, trailingComma = true)
+        appendStringField(sb, "      ", "postFilterValue", rule.postFilterValue, trailingComma = true)
+      }
+      if (rule.startPattern.nonEmpty) {
+        appendStringField(sb, "      ", "startPattern", rule.startPattern, trailingComma = true)
+      }
+      if (rule.endPattern.nonEmpty) {
+        appendStringField(sb, "      ", "endPattern", rule.endPattern, trailingComma = true)
+      }
+      if (rule.ruleType == DiagnosticRuleType.Execution) {
+        appendLongField(sb, "      ", "correlationGroup", rule.correlationGroup.toLong, trailingComma = true)
+        if (rule.maxDurationMs >= 0L) {
+          appendLongField(sb, "      ", "maxDurationMs", rule.maxDurationMs, trailingComma = true)
+        }
+        if (rule.flagIncomplete) {
+          appendBooleanField(sb, "      ", "flagIncomplete", rule.flagIncomplete, trailingComma = true)
+        }
+      }
       appendStringField(sb, "      ", "remediationHint", rule.remediationHint, trailingComma = true)
       appendStringField(sb, "      ", "runbookUrl", rule.runbookUrl, trailingComma = false)
       sb.append("    }")
@@ -78,8 +114,18 @@ object DiagnosticTemplateJson {
                     elem match {
                       case ruleObj: Map[?, ?] =>
                         val rMap = ruleObj.asInstanceOf[Map[String, Any]]
+                        val rType = DiagnosticRuleType.fromId(stringField(rMap, "ruleType"))
                         val rQuery = stringField(rMap, "query").trim
-                        if (rQuery.isEmpty) {
+                        val rExtract = stringField(rMap, "extractPattern").trim
+                        val rStart = stringField(rMap, "startPattern").trim
+                        val rEnd = stringField(rMap, "endPattern").trim
+                        val hasValidTarget = rType match {
+                          case DiagnosticRuleType.Match => rQuery.nonEmpty
+                          case DiagnosticRuleType.Aggregate => rExtract.nonEmpty || rQuery.nonEmpty
+                          case DiagnosticRuleType.ProcessFilter => rExtract.nonEmpty || rQuery.nonEmpty
+                          case DiagnosticRuleType.Execution => rStart.nonEmpty
+                        }
+                        if (!hasValidTarget) {
                           None
                         } else {
                           val rId = nonEmptyOrDefault(stringField(rMap, "id"), s"rule-${idx + 1}")
@@ -96,7 +142,21 @@ object DiagnosticTemplateJson {
                               severity = DiagnosticSeverity.fromId(stringField(rMap, "severity")),
                               minMatchThreshold = math.max(1L, longField(rMap, "minMatchThreshold", default = 1L)),
                               remediationHint = stringField(rMap, "remediationHint"),
-                              runbookUrl = stringField(rMap, "runbookUrl")
+                              runbookUrl = stringField(rMap, "runbookUrl"),
+                              ruleType = rType,
+                              includeFullEvent = boolField(rMap, "includeFullEvent", default = false),
+                              extractPattern = rExtract,
+                              valueGroup = math.max(0, longField(rMap, "valueGroup", default = 1L).toInt),
+                              groupByGroup = math.max(0, longField(rMap, "groupByGroup", default = 0L).toInt),
+                              valueUnit = stringField(rMap, "valueUnit").trim,
+                              postFilterMetric = stringField(rMap, "postFilterMetric").trim.toLowerCase,
+                              postFilterOp = stringField(rMap, "postFilterOp").trim.toLowerCase,
+                              postFilterValue = stringField(rMap, "postFilterValue").trim,
+                              startPattern = rStart,
+                              endPattern = rEnd,
+                              correlationGroup = math.max(0, longField(rMap, "correlationGroup", default = 1L).toInt),
+                              maxDurationMs = longField(rMap, "maxDurationMs", default = -1L),
+                              flagIncomplete = boolField(rMap, "flagIncomplete", default = false)
                             )
                           )
                         }
@@ -125,6 +185,51 @@ object DiagnosticTemplateJson {
         case err: Throwable =>
           Left(s"Invalid template JSON: ${err.getMessage}")
       }
+    }
+  }
+
+  /**
+   * Validates a parsed [DiagnosticTemplate] for required fields and RE2J regex safety
+   * before persisting via UI or MCP tools.
+   */
+  def validateTemplate(template: DiagnosticTemplate): Either[String, DiagnosticTemplate] = {
+    if (template.id == null || template.id.trim.isEmpty) {
+      Left("Template 'id' must be non-empty.")
+    } else if (template.name == null || template.name.trim.isEmpty) {
+      Left("Template 'name' must be non-empty.")
+    } else if (template.rules.isEmpty) {
+      Left("Template must contain at least one valid rule.")
+    } else {
+      val errors = mutable.ListBuffer.empty[String]
+      template.rules.foreach { rule =>
+        if (rule.isRegex && rule.query.nonEmpty && rule.query != "*") {
+          validateRe2(rule.id, "query", rule.query).foreach(errors += _)
+        }
+        if (rule.extractPattern.nonEmpty) {
+          validateRe2(rule.id, "extractPattern", rule.extractPattern).foreach(errors += _)
+        }
+        if (rule.startPattern.nonEmpty) {
+          validateRe2(rule.id, "startPattern", rule.startPattern).foreach(errors += _)
+        }
+        if (rule.endPattern.nonEmpty) {
+          validateRe2(rule.id, "endPattern", rule.endPattern).foreach(errors += _)
+        }
+      }
+      if (errors.nonEmpty) {
+        Left(errors.mkString("\n"))
+      } else {
+        Right(template)
+      }
+    }
+  }
+
+  private def validateRe2(ruleId: String, fieldName: String, patternText: String): Option[String] = {
+    try {
+      com.google.re2j.Pattern.compile(patternText)
+      None
+    } catch {
+      case err: com.google.re2j.PatternSyntaxException =>
+        Some(s"Rule '$ruleId' has invalid RE2 regex in '$fieldName': ${err.getMessage}")
     }
   }
 

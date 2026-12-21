@@ -333,6 +333,10 @@ Window preview key events intercept at the root level before child focus traps:
 | **`Enter` / `Shift+Enter`** | Navigate next / previous search match | Scoped to Search Bar `TextField` |
 | **`Escape`** | Hierarchical dismissal: Close dialog $\to$ Close search bar $\to$ Clear text/row selection | Global |
 
+#### Compose Focus & Key Modifier Ordering Invariant
+- `Modifier.onKeyEvent` / `Modifier.onPreviewKeyEvent` MUST be chained **before** `.focusRequester(...).focusable()` on keyboard-driven containers (such as `LogViewportCanvas` via `viewportScrollAndKeyInput`). In Compose, key traversal walks upward from the active `FocusTargetModifierNode`; placing `.onKeyEvent` after `.focusable()` leaves it outside the ancestor path so focused keystrokes never arrive.
+- Do not stack `.clickable(...)` after `.focusable()` on the viewport container, as `clickable` attaches a redundant `FocusableNode`. Request viewport focus via `.onPointerEvent(PointerEventType.Press)` instead.
+
 ### Custom Integrated Window Title Bar (`IntegratedTitleBar`)
 - Borderless frame (`undecorated = true`) with a 1px `UmbrixColors.surfaceElevated` border.
 - Custom window draggable area (`WindowDraggableArea`), allowing the window to be dragged across screens without white OS decoration bars.

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,15 +43,18 @@ import org.jetbrains.jewel.ui.component.DefaultButton
 import org.jetbrains.jewel.ui.component.Divider
 import org.jetbrains.jewel.ui.component.OutlinedButton
 import org.jetbrains.jewel.ui.component.Text
+import org.jetbrains.jewel.ui.component.TextArea
 import org.jetbrains.jewel.ui.component.TextField
 import org.roaringbitmap.longlong.Roaring64NavigableMap
 import umbrix.core.session.LogSession
 import umbrix.core.templates.DiagnosticRule
+import umbrix.core.templates.DiagnosticRuleType
 import umbrix.core.templates.DiagnosticSeverity
 import umbrix.core.templates.DiagnosticTemplate
 import umbrix.core.templates.DiagnosticTemplateEngine
 import umbrix.core.templates.DiagnosticTemplateJson
 import umbrix.core.templates.DiagnosticTemplateRepository
+import umbrix.core.templates.DiagnosticTemplateSchema
 import umbrix.core.templates.DiagnosticTriageReport
 import umbrix.ui.components.Badge
 import umbrix.ui.settings.SettingsManager
@@ -57,18 +63,122 @@ import umbrix.ui.toast.ToastManager
 import umbrix.ui.util.showNativeOpenFileDialog
 import umbrix.ui.util.showNativeSaveFileDialog
 import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Paths
 import scala.jdk.CollectionConverters
 
+private enum class TemplateDialogViewMode {
+    BROWSE,
+    EDITOR,
+    AI_SKILL_PROMPT,
+    HOW_IT_WORKS
+}
+
+private data class EditableRuleDraft(
+    val id: String = "rule-1",
+    val name: String = "",
+    val description: String = "",
+    val ruleType: String = "match",
+    val query: String = "",
+    val isRegex: Boolean = false,
+    val isQueryMode: Boolean = false,
+    val matchCase: Boolean = false,
+    val severity: String = "high",
+    val minMatchThreshold: String = "1",
+    val includeFullEvent: Boolean = false,
+    val extractPattern: String = "",
+    val valueGroup: String = "1",
+    val groupByGroup: String = "0",
+    val valueUnit: String = "",
+    val postFilterMetric: String = "value",
+    val postFilterOp: String = ">",
+    val postFilterValue: String = "",
+    val startPattern: String = "",
+    val endPattern: String = "",
+    val correlationGroup: String = "1",
+    val maxDurationMs: String = "-1",
+    val flagIncomplete: Boolean = false,
+    val remediationHint: String = "",
+    val runbookUrl: String = ""
+) {
+    fun toScalaRule(fallbackIndex: Int): DiagnosticRule {
+        val cleanId = id.trim().ifEmpty { "rule-$fallbackIndex" }
+        val cleanName = name.trim().ifEmpty { cleanId }
+        val threshold = minMatchThreshold.trim().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+        val valGrp = valueGroup.trim().toIntOrNull()?.coerceAtLeast(0) ?: 1
+        val grpBy = groupByGroup.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val corrGrp = correlationGroup.trim().toIntOrNull()?.coerceAtLeast(0) ?: 1
+        val maxDur = maxDurationMs.trim().toLongOrNull() ?: -1L
+        return DiagnosticRule(
+            cleanId,
+            cleanName,
+            description.trim(),
+            query.trim(),
+            isRegex,
+            isQueryMode,
+            matchCase,
+            DiagnosticSeverity.fromId(severity),
+            threshold,
+            remediationHint.trim(),
+            runbookUrl.trim(),
+            DiagnosticRuleType.fromId(ruleType),
+            includeFullEvent,
+            extractPattern.trim(),
+            valGrp,
+            grpBy,
+            valueUnit.trim(),
+            postFilterMetric.trim().lowercase(),
+            postFilterOp.trim().lowercase(),
+            postFilterValue.trim(),
+            startPattern.trim(),
+            endPattern.trim(),
+            corrGrp,
+            maxDur,
+            flagIncomplete
+        )
+    }
+
+    companion object {
+        fun fromScalaRule(rule: DiagnosticRule): EditableRuleDraft = EditableRuleDraft(
+            id = rule.id(),
+            name = rule.name(),
+            description = rule.description(),
+            ruleType = rule.ruleType().id(),
+            query = rule.query(),
+            isRegex = rule.isRegex(),
+            isQueryMode = rule.isQueryMode(),
+            matchCase = rule.matchCase(),
+            severity = rule.severity().id(),
+            minMatchThreshold = rule.minMatchThreshold().toString(),
+            includeFullEvent = rule.includeFullEvent(),
+            extractPattern = rule.extractPattern(),
+            valueGroup = rule.valueGroup().toString(),
+            groupByGroup = rule.groupByGroup().toString(),
+            valueUnit = rule.valueUnit(),
+            postFilterMetric = rule.postFilterMetric().ifBlank { "value" },
+            postFilterOp = rule.postFilterOp().ifBlank { ">" },
+            postFilterValue = rule.postFilterValue(),
+            startPattern = rule.startPattern(),
+            endPattern = rule.endPattern(),
+            correlationGroup = rule.correlationGroup().toString(),
+            maxDurationMs = rule.maxDurationMs().toString(),
+            flagIncomplete = rule.flagIncomplete(),
+            remediationHint = rule.remediationHint(),
+            runbookUrl = rule.runbookUrl()
+        )
+    }
+}
+
 /**
  * Interactive Diagnostic Issue Templates & Triage dialog.
  *
- * Allows teams to manage shareable JSON triage templates (built-in, user `~/.umbrix/templates/`,
- * and shared team directories), run repeatable checks against the active log session, and filter
- * the viewport to flagged lines in one click.
+ * Supports full template lifecycle management (create, view, edit, duplicate, copy JSON,
+ * paste/import JSON, export, delete), v2 analytical rules (Match, Process->Filter, Aggregate/Timing,
+ * Execution Check), 1-click AI Skill.md prompt copying, and MCP server parity.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiagnosticTemplatesDialog(
     activeSession: LogSession?,
@@ -83,18 +193,21 @@ fun DiagnosticTemplatesDialog(
     var triageReport by remember { mutableStateOf<DiagnosticTriageReport?>(null) }
     var isRunning by remember { mutableStateOf(false) }
     var sharedDirInput by remember { mutableStateOf(SettingsManager.currentSettings.sharedTemplatesDirectory) }
+    var viewMode by remember { mutableStateOf(TemplateDialogViewMode.BROWSE) }
+    var showRawJsonPreview by remember { mutableStateOf(false) }
 
-    // Inline editor state for creating a new custom template
-    var isCreatingTemplate by remember { mutableStateOf(false) }
-    var showHowItWorksGuide by remember { mutableStateOf(false) }
-    var newTemplateId by remember { mutableStateOf("") }
-    var newTemplateName by remember { mutableStateOf("") }
-    var newTemplateDesc by remember { mutableStateOf("") }
-    var newTemplateTags by remember { mutableStateOf("") }
-    var newRuleName by remember { mutableStateOf("") }
-    var newRuleQuery by remember { mutableStateOf("") }
-    var newRuleIsRegex by remember { mutableStateOf(false) }
-    var newRuleHint by remember { mutableStateOf("") }
+    // Full Multi-Rule Editor state (supports both Create and Edit)
+    var editorTitle by remember { mutableStateOf("Create Diagnostic Template") }
+    var editorOriginalId by remember { mutableStateOf<String?>(null) }
+    var editorRawJsonMode by remember { mutableStateOf(false) }
+    var editorRawJsonText by remember { mutableStateOf("") }
+    var editorId by remember { mutableStateOf("") }
+    var editorName by remember { mutableStateOf("") }
+    var editorDesc by remember { mutableStateOf("") }
+    var editorVersion by remember { mutableStateOf("1.0") }
+    var editorAuthor by remember { mutableStateOf(System.getProperty("user.name", "user")) }
+    var editorTags by remember { mutableStateOf("") }
+    var editorRules by remember { mutableStateOf(listOf(EditableRuleDraft())) }
 
     fun refreshTemplates(selectId: String? = null) {
         val refreshed = DiagnosticTemplateRepository.listTemplatesJava().toList()
@@ -106,27 +219,132 @@ fun DiagnosticTemplatesDialog(
         }
     }
 
+    fun copyToClipboard(text: String, successMsg: String) {
+        try {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+            ToastManager.success(successMsg)
+        } catch (_: Throwable) {
+            ToastManager.error("Could not access system clipboard.")
+        }
+    }
+
+    fun readClipboardText(): String? {
+        return try {
+            val cb = Toolkit.getDefaultToolkit().systemClipboard
+            if (cb.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+                cb.getData(DataFlavor.stringFlavor) as? String
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun openNewTemplateEditor() {
+        editorTitle = "Create Shareable Diagnostic Template"
+        editorOriginalId = null
+        editorRawJsonMode = false
+        editorId = ""
+        editorName = ""
+        editorDesc = ""
+        editorVersion = "1.0"
+        editorAuthor = System.getProperty("user.name", "user")
+        editorTags = ""
+        editorRules = listOf(EditableRuleDraft(id = "rule-1", name = "Primary Check"))
+        editorRawJsonText = ""
+        viewMode = TemplateDialogViewMode.EDITOR
+    }
+
+    fun openEditTemplateEditor(template: DiagnosticTemplate, duplicateAsNew: Boolean = false) {
+        val targetId = if (duplicateAsNew) "${template.id()}-copy" else template.id()
+        val targetName = if (duplicateAsNew) "${template.name()} (Copy)" else template.name()
+        editorTitle = when {
+            duplicateAsNew -> "Duplicate Template"
+            template.isBuiltIn() -> "Edit Local Copy of Built-In Template"
+            else -> "Edit Template: ${template.name()}"
+        }
+        editorOriginalId = if (duplicateAsNew || template.isBuiltIn()) null else template.id()
+        editorRawJsonMode = false
+        editorId = targetId
+        editorName = targetName
+        editorDesc = template.description()
+        editorVersion = template.version().ifBlank { "1.0" }
+        editorAuthor = template.author().ifBlank { System.getProperty("user.name", "user") }
+        editorTags = template.tagsJava().joinToString(", ")
+        val mappedRules = template.rulesJava().map { EditableRuleDraft.fromScalaRule(it) }
+        editorRules = mappedRules.ifEmpty { listOf(EditableRuleDraft(id = "rule-1", name = "Primary Check")) }
+        editorRawJsonText = DiagnosticTemplateJson.toJson(template)
+        viewMode = TemplateDialogViewMode.EDITOR
+    }
+
+    fun buildTemplateFromForm(): DiagnosticTemplate {
+        val cleanId = editorId.trim().ifEmpty {
+            editorName.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        }
+        val tagsScala = CollectionConverters.ListHasAsScala(
+            editorTags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        ).asScala().toList()
+        val rulesScala = CollectionConverters.ListHasAsScala(
+            editorRules.mapIndexed { idx, draft -> draft.toScalaRule(idx + 1) }
+        ).asScala().toList()
+        return DiagnosticTemplate(
+            cleanId,
+            editorName.trim(),
+            editorDesc.trim(),
+            editorVersion.trim().ifEmpty { "1.0" },
+            editorAuthor.trim(),
+            tagsScala,
+            rulesScala,
+            "user"
+        )
+    }
+
+    fun importFromClipboardJson() {
+        val clip = readClipboardText()?.trim()
+        if (clip.isNullOrBlank()) {
+            ToastManager.warn("Clipboard is empty. Copy a template JSON first, or use the Raw JSON editor.")
+            return
+        }
+        // Strip optional markdown code fences (```json ... ```) when pasted from AI chats
+        val cleaned = clip
+            .removePrefix("```json")
+            .removePrefix("```JSON")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val outcome = DiagnosticTemplateRepository.importTemplateFromJson(cleaned, true)
+        if (outcome.isRight) {
+            val saved = outcome.toOption().get()
+            refreshTemplates(saved.id())
+            viewMode = TemplateDialogViewMode.BROWSE
+            ToastManager.success("Imported template '${saved.name()}' (${saved.rulesJava().size} checks)")
+        } else {
+            ToastManager.error(outcome.left().toOption().get())
+        }
+    }
+
     val selectedTemplate: DiagnosticTemplate? = templates.firstOrNull { it.id() == selectedTemplateId }
 
     DialogWindow(
         onCloseRequest = onDismiss,
         title = "Diagnostic Issue Templates & Triage",
-        state = rememberDialogState(width = 960.dp, height = 660.dp)
+        state = rememberDialogState(width = 1040.dp, height = 720.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.surface)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // --- Header & Shared Directory Bar ---
+            // --- Header & Top Actions ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Diagnostic Issue Templates",
                         fontSize = 16.sp,
@@ -134,7 +352,7 @@ fun DiagnosticTemplatesDialog(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Shareable triage checklists for repeatable issues (also exposed via MCP tools for AI agents)",
+                        text = "Repeatable triage, timing aggregation, execution checks & process-then-filter rules (UI + MCP)",
                         fontSize = 11.sp,
                         color = colors.textSecondary
                     )
@@ -142,20 +360,37 @@ fun DiagnosticTemplatesDialog(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = {
-                        showHowItWorksGuide = !showHowItWorksGuide
-                        if (showHowItWorksGuide) {
-                            isCreatingTemplate = false
+                        viewMode = if (viewMode == TemplateDialogViewMode.AI_SKILL_PROMPT) {
+                            TemplateDialogViewMode.BROWSE
+                        } else {
+                            TemplateDialogViewMode.AI_SKILL_PROMPT
                         }
                     }) {
-                        Text(if (showHowItWorksGuide) "Hide Guide" else "? How It Works", fontSize = 12.sp)
+                        Text(
+                            if (viewMode == TemplateDialogViewMode.AI_SKILL_PROMPT) "← Back" else "✨ AI Skill Prompt",
+                            fontSize = 12.sp
+                        )
                     }
                     OutlinedButton(onClick = {
-                        isCreatingTemplate = !isCreatingTemplate
-                        if (isCreatingTemplate) {
-                            showHowItWorksGuide = false
+                        viewMode = if (viewMode == TemplateDialogViewMode.HOW_IT_WORKS) {
+                            TemplateDialogViewMode.BROWSE
+                        } else {
+                            TemplateDialogViewMode.HOW_IT_WORKS
                         }
                     }) {
-                        Text(if (isCreatingTemplate) "Cancel New" else "+ New Template", fontSize = 12.sp)
+                        Text(if (viewMode == TemplateDialogViewMode.HOW_IT_WORKS) "← Back" else "? Guide", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = {
+                        if (viewMode == TemplateDialogViewMode.EDITOR) {
+                            viewMode = TemplateDialogViewMode.BROWSE
+                        } else {
+                            openNewTemplateEditor()
+                        }
+                    }) {
+                        Text(if (viewMode == TemplateDialogViewMode.EDITOR) "Cancel Edit" else "+ New", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { importFromClipboardJson() }) {
+                        Text("Paste JSON", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = {
                         val filePath = showNativeOpenFileDialog()
@@ -164,13 +399,14 @@ fun DiagnosticTemplatesDialog(
                             if (outcome.isRight) {
                                 val imported = outcome.toOption().get()
                                 refreshTemplates(imported.id())
+                                viewMode = TemplateDialogViewMode.BROWSE
                                 ToastManager.success("Imported template '${imported.name()}'")
                             } else {
                                 ToastManager.error(outcome.left().toOption().get())
                             }
                         }
                     }) {
-                        Text("Import JSON", fontSize = 12.sp)
+                        Text("Import File", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = onDismiss) {
                         Text("Close", fontSize = 12.sp)
@@ -205,441 +441,511 @@ fun DiagnosticTemplatesDialog(
                 }
             }
 
-            if (showHowItWorksGuide) {
-                DiagnosticTemplatesGuidePanel(
-                    userTemplatesDir = DiagnosticTemplateRepository.userTemplatesDirectory().toString(),
-                    sharedTeamDir = SettingsManager.currentSettings.sharedTemplatesDirectory,
-                    onCloseGuide = { showHowItWorksGuide = false },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-            } else {
-            if (isCreatingTemplate) {
-                // --- New Template Form ---
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfaceElevated)
-                        .border(1.dp, colors.accentPrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Create Shareable Diagnostic Template", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Template ID (e.g. kafka-lag-triage)", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newTemplateId, onValueChange = { newTemplateId = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Display Name", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newTemplateName, onValueChange = { newTemplateName = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(2f)) {
-                            Text("Description", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newTemplateDesc, onValueChange = { newTemplateDesc = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Tags (comma-separated)", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newTemplateTags, onValueChange = { newTemplateTags = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Check Name", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newRuleName, onValueChange = { newRuleName = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Column(modifier = Modifier.weight(2f)) {
-                            Text("Query / Pattern (ReDoS-safe RE2 or literal)", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newRuleQuery, onValueChange = { newRuleQuery = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Checkbox(checked = newRuleIsRegex, onCheckedChange = { newRuleIsRegex = it })
-                            Text("Regex", fontSize = 11.sp, color = colors.textPrimary)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Remediation Hint (optional)", fontSize = 11.sp, color = colors.textSecondary)
-                            TextField(value = newRuleHint, onValueChange = { newRuleHint = it }, modifier = Modifier.fillMaxWidth())
-                        }
-                        DefaultButton(onClick = {
-                            val cleanId = newTemplateId.trim().ifEmpty { newTemplateName.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-") }
-                            val cleanName = newTemplateName.trim()
-                            val cleanQuery = newRuleQuery.trim()
-                            if (cleanId.isEmpty() || cleanName.isEmpty() || cleanQuery.isEmpty()) {
-                                ToastManager.warn("Provide a Template Name and at least one Check Query.")
-                            } else {
-                                val tagsScala = CollectionConverters.ListHasAsScala(
-                                    newTemplateTags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                                ).asScala().toList()
-                                val rule = DiagnosticRule(
-                                    "rule-1",
-                                    newRuleName.trim().ifEmpty { "Primary Check" },
-                                    "",
-                                    cleanQuery,
-                                    newRuleIsRegex,
-                                    false,
-                                    false,
-                                    DiagnosticSeverity.fromId("high"),
-                                    1L,
-                                    newRuleHint.trim(),
-                                    ""
-                                )
-                                val rulesScala = CollectionConverters.ListHasAsScala(listOf(rule)).asScala().toList()
-                                val created = DiagnosticTemplate(
-                                    cleanId,
-                                    cleanName,
-                                    newTemplateDesc.trim(),
-                                    "1.0",
-                                    System.getProperty("user.name", "user"),
-                                    tagsScala,
-                                    rulesScala,
-                                    "user"
-                                )
-                                DiagnosticTemplateRepository.saveUserTemplate(created)
-                                isCreatingTemplate = false
-                                newTemplateId = ""
-                                newTemplateName = ""
-                                newTemplateDesc = ""
-                                newTemplateTags = ""
-                                newRuleName = ""
-                                newRuleQuery = ""
-                                newRuleHint = ""
-                                refreshTemplates(created.id())
-                                ToastManager.success("Saved template '${created.name()}' to ~/.umbrix/templates/")
-                            }
-                        }) {
-                            Text("Save Template", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
-            Divider(Orientation.Horizontal)
-
-            // --- Main Split: Template List (Left) + Details & Triage Results (Right) ---
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Left Sidebar: Templates List
-                Column(
-                    modifier = Modifier
-                        .width(280.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfacePanel)
-                        .border(1.dp, colors.border, RoundedCornerShape(6.dp))
-                        .padding(8.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Templates (${templates.size})",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            when (viewMode) {
+                TemplateDialogViewMode.AI_SKILL_PROMPT -> {
+                    AiSkillPromptPanel(
+                        promptText = DiagnosticTemplateSchema.aiSkillPrompt(),
+                        onCopyPrompt = {
+                            copyToClipboard(
+                                DiagnosticTemplateSchema.aiSkillPrompt(),
+                                "Copied AI Skill.md prompt to clipboard — paste into Claude, Cursor, Antigravity, or ChatGPT!"
+                            )
+                        },
+                        onPasteAndImport = { importFromClipboardJson() },
+                        onClose = { viewMode = TemplateDialogViewMode.BROWSE },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
-                    for (tpl in templates) {
-                        val isSelected = tpl.id() == selectedTemplateId
+                }
+
+                TemplateDialogViewMode.HOW_IT_WORKS -> {
+                    DiagnosticTemplatesGuidePanel(
+                        userTemplatesDir = DiagnosticTemplateRepository.userTemplatesDirectory().toString(),
+                        sharedTeamDir = SettingsManager.currentSettings.sharedTemplatesDirectory,
+                        onOpenAiSkill = { viewMode = TemplateDialogViewMode.AI_SKILL_PROMPT },
+                        onCloseGuide = { viewMode = TemplateDialogViewMode.BROWSE },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
+
+                TemplateDialogViewMode.EDITOR -> {
+                    TemplateEditorPanel(
+                        title = editorTitle,
+                        isRawJsonMode = editorRawJsonMode,
+                        onToggleRawJsonMode = { wantRaw ->
+                            if (wantRaw) {
+                                editorRawJsonText = DiagnosticTemplateJson.toJson(buildTemplateFromForm())
+                                editorRawJsonMode = true
+                            } else {
+                                val parsed = DiagnosticTemplateJson.fromJson(editorRawJsonText, "user")
+                                if (parsed.isRight) {
+                                    val tpl = parsed.toOption().get()
+                                    editorId = tpl.id()
+                                    editorName = tpl.name()
+                                    editorDesc = tpl.description()
+                                    editorVersion = tpl.version()
+                                    editorAuthor = tpl.author()
+                                    editorTags = tpl.tagsJava().joinToString(", ")
+                                    editorRules = tpl.rulesJava().map { EditableRuleDraft.fromScalaRule(it) }
+                                        .ifEmpty { listOf(EditableRuleDraft()) }
+                                    editorRawJsonMode = false
+                                } else {
+                                    ToastManager.error(parsed.left().toOption().get())
+                                }
+                            }
+                        },
+                        rawJsonText = editorRawJsonText,
+                        onRawJsonChange = { editorRawJsonText = it },
+                        templateId = editorId,
+                        onTemplateIdChange = { editorId = it },
+                        templateName = editorName,
+                        onTemplateNameChange = { editorName = it },
+                        templateDesc = editorDesc,
+                        onTemplateDescChange = { editorDesc = it },
+                        templateVersion = editorVersion,
+                        onTemplateVersionChange = { editorVersion = it },
+                        templateAuthor = editorAuthor,
+                        onTemplateAuthorChange = { editorAuthor = it },
+                        templateTags = editorTags,
+                        onTemplateTagsChange = { editorTags = it },
+                        rules = editorRules,
+                        onRulesChange = { editorRules = it },
+                        onCancel = { viewMode = TemplateDialogViewMode.BROWSE },
+                        onSave = {
+                            if (editorRawJsonMode) {
+                                val outcome = DiagnosticTemplateRepository.importTemplateFromJson(editorRawJsonText, true)
+                                if (outcome.isRight) {
+                                    val saved = outcome.toOption().get()
+                                    if (editorOriginalId != null && editorOriginalId != saved.id()) {
+                                        DiagnosticTemplateRepository.deleteUserTemplate(editorOriginalId!!)
+                                    }
+                                    triageReport = null
+                                    refreshTemplates(saved.id())
+                                    viewMode = TemplateDialogViewMode.BROWSE
+                                    ToastManager.success("Saved template '${saved.name()}'")
+                                } else {
+                                    ToastManager.error(outcome.left().toOption().get())
+                                }
+                            } else {
+                                val candidate = buildTemplateFromForm()
+                                val validated = DiagnosticTemplateJson.validateTemplate(candidate)
+                                if (validated.isRight) {
+                                    val valid = validated.toOption().get()
+                                    DiagnosticTemplateRepository.saveUserTemplate(valid)
+                                    if (editorOriginalId != null && editorOriginalId != valid.id()) {
+                                        DiagnosticTemplateRepository.deleteUserTemplate(editorOriginalId!!)
+                                    }
+                                    triageReport = null
+                                    refreshTemplates(valid.id())
+                                    viewMode = TemplateDialogViewMode.BROWSE
+                                    ToastManager.success("Saved template '${valid.name()}' (${valid.rulesJava().size} checks)")
+                                } else {
+                                    ToastManager.error(validated.left().toOption().get())
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
+
+                TemplateDialogViewMode.BROWSE -> {
+                    Divider(Orientation.Horizontal)
+
+                    // --- Main Split: Template List (Left) + Details & Triage Results (Right) ---
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Left Sidebar: Templates List
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (isSelected) colors.rowSelected else colors.surface)
-                                .border(1.dp, if (isSelected) colors.accentPrimary else colors.border, RoundedCornerShape(4.dp))
-                                .clickable {
-                                    selectedTemplateId = tpl.id()
-                                    if (triageReport?.template()?.id() != tpl.id()) {
-                                        triageReport = null
-                                    }
-                                }
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                .width(280.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.surfacePanel)
+                                .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                                .padding(8.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = tpl.name(),
+                                text = "Templates (${templates.size})",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
-                            Text(
-                                text = "${tpl.rulesJava().size} checks • ${tpl.source()}",
-                                fontSize = 10.sp,
-                                color = colors.textMuted
-                            )
-                        }
-                    }
-                }
-
-                // Right Panel: Selected Template Details + Triage Runner
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfacePanel)
-                        .border(1.dp, colors.border, RoundedCornerShape(6.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (selectedTemplate == null) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Select a diagnostic template to inspect or run triage.", color = colors.textMuted)
-                        }
-                    } else {
-                        // Template Header + Action Buttons
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = selectedTemplate.name(),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary
-                                )
-                                if (selectedTemplate.description().isNotEmpty()) {
+                            for (tpl in templates) {
+                                val isSelected = tpl.id() == selectedTemplateId
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (isSelected) colors.rowSelected else colors.surface)
+                                        .border(1.dp, if (isSelected) colors.accentPrimary else colors.border, RoundedCornerShape(4.dp))
+                                        .clickable {
+                                            selectedTemplateId = tpl.id()
+                                            if (triageReport?.template()?.id() != tpl.id()) {
+                                                triageReport = null
+                                            }
+                                        }
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(
-                                        text = selectedTemplate.description(),
+                                        text = tpl.name(),
                                         fontSize = 12.sp,
-                                        color = colors.textSecondary
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary
                                     )
-                                }
-                                val tags = selectedTemplate.tagsJava()
-                                if (tags.isNotEmpty()) {
                                     Text(
-                                        text = "ID: ${selectedTemplate.id()}  •  Tags: ${tags.joinToString(", ")}",
+                                        text = "${tpl.rulesJava().size} checks • ${tpl.source()}",
                                         fontSize = 10.sp,
                                         color = colors.textMuted
                                     )
                                 }
                             }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                DefaultButton(
-                                    enabled = activeSession != null && !isRunning,
-                                    onClick = {
-                                        if (activeSession != null) {
-                                            isRunning = true
-                                            coroutineScope.launch {
-                                                val result = withContext(Dispatchers.Default) {
-                                                    DiagnosticTemplateEngine.evaluate(activeSession, selectedTemplate, 5)
-                                                }
-                                                triageReport = result
-                                                isRunning = false
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Text(if (isRunning) "Running..." else "▶ Run Triage", fontSize = 12.sp)
-                                }
-
-                                OutlinedButton(onClick = {
-                                    val json = DiagnosticTemplateJson.toJson(selectedTemplate)
-                                    try {
-                                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(json), null)
-                                        ToastManager.success("Copied template JSON to clipboard")
-                                    } catch (_: Throwable) {}
-                                }) {
-                                    Text("Copy JSON", fontSize = 11.sp)
-                                }
-
-                                OutlinedButton(onClick = {
-                                    val savePath = showNativeSaveFileDialog("${selectedTemplate.id()}.json")
-                                    if (savePath != null) {
-                                        val res = DiagnosticTemplateRepository.exportTemplateToFile(selectedTemplate, File(savePath).toPath())
-                                        if (res.isRight) {
-                                            ToastManager.success("Exported template to $savePath")
-                                        } else {
-                                            ToastManager.error(res.left().toOption().get())
-                                        }
-                                    }
-                                }) {
-                                    Text("Export", fontSize = 11.sp)
-                                }
-
-                                if (!selectedTemplate.isBuiltIn()) {
-                                    OutlinedButton(onClick = {
-                                        if (DiagnosticTemplateRepository.deleteUserTemplate(selectedTemplate.id())) {
-                                            triageReport = null
-                                            refreshTemplates()
-                                            ToastManager.info("Deleted template '${selectedTemplate.name()}'")
-                                        }
-                                    }) {
-                                        Text("Delete", fontSize = 11.sp)
-                                    }
-                                }
-                            }
                         }
 
-                        if (activeSession == null) {
-                            Text(
-                                text = "Open a log file to run this diagnostic template.",
-                                fontSize = 11.sp,
-                                color = colors.severityWarn
-                            )
-                        }
-
-                        Divider(Orientation.Horizontal)
-
-                        // Triage Report Summary Banner (if run)
-                        val activeReport = triageReport?.takeIf { it.template().id() == selectedTemplate.id() }
-                        if (activeReport != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(colors.surfaceElevated)
-                                    .border(1.dp, colors.accentPrimary.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Triage completed in ${activeReport.durationMs()}ms — ${activeReport.flaggedRuleCount()}/${activeReport.totalRuleCount()} rules flagged (${activeReport.totalFlaggedLines()} unique lines)",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.textPrimary
-                                )
-                                if (activeReport.totalFlaggedLines() > 0L) {
-                                    DefaultButton(onClick = {
-                                        onApplyFilterBitmap(
-                                            "Template: ${selectedTemplate.name()}",
-                                            activeReport.combinedFlaggedLines()
-                                        )
-                                        onDismiss()
-                                    }) {
-                                        Text("⬡ Filter All Flagged (${activeReport.totalFlaggedLines()})", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Rules / Results Scrollable List
+                        // Right Panel: Selected Template Details + Triage Runner
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.surfacePanel)
+                                .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (activeReport != null) {
-                                for (ruleResult in activeReport.ruleResultsJava()) {
-                                    val rule = ruleResult.rule()
-                                    val isFlagged = ruleResult.isFlagged()
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(colors.surface)
-                                            .border(
-                                                1.dp,
-                                                if (isFlagged) colors.severityError.copy(alpha = 0.6f) else colors.border,
-                                                RoundedCornerShape(4.dp)
-                                            )
-                                            .padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            if (selectedTemplate == null) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Select a diagnostic template to inspect, edit, or run triage.", color = colors.textMuted)
+                                }
+                            } else {
+                                // Template Header + Action Buttons
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Badge(
-                                                    label = if (isFlagged) "FLAGGED • ${rule.severity().displayLabel()}" else "CLEAR",
-                                                    textColor = if (isFlagged) colors.badgeErrorText else colors.badgeSuccessText,
-                                                    backgroundColor = if (isFlagged) colors.badgeErrorBackground else colors.badgeSuccessBackground
-                                                )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = selectedTemplate.name(),
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary
+                                            )
+                                            if (selectedTemplate.description().isNotEmpty()) {
                                                 Text(
-                                                    text = "${rule.name()} (${ruleResult.matchCount()} hits)",
+                                                    text = selectedTemplate.description(),
                                                     fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = colors.textPrimary
+                                                    color = colors.textSecondary
                                                 )
                                             }
-                                            if (ruleResult.matchCount() > 0L) {
-                                                OutlinedButton(onClick = {
-                                                    onApplyFilterBitmap(
-                                                        "Rule: ${rule.name()}",
-                                                        ruleResult.matchingLines()
-                                                    )
-                                                    onDismiss()
-                                                }) {
-                                                    Text("⬡ Filter Log", fontSize = 11.sp)
+                                            val tags = selectedTemplate.tagsJava()
+                                            Text(
+                                                text = "ID: ${selectedTemplate.id()}  •  v${selectedTemplate.version()}  •  Source: ${selectedTemplate.source()}" +
+                                                    (if (tags.isNotEmpty()) "  •  Tags: ${tags.joinToString(", ")}" else ""),
+                                                fontSize = 10.sp,
+                                                color = colors.textMuted
+                                            )
+                                        }
+
+                                        DefaultButton(
+                                            enabled = activeSession != null && !isRunning,
+                                            onClick = {
+                                                if (activeSession != null) {
+                                                    isRunning = true
+                                                    showRawJsonPreview = false
+                                                    coroutineScope.launch {
+                                                        val result = withContext(Dispatchers.Default) {
+                                                            DiagnosticTemplateEngine.evaluate(activeSession, selectedTemplate, 5)
+                                                        }
+                                                        triageReport = result
+                                                        isRunning = false
+                                                    }
                                                 }
                                             }
+                                        ) {
+                                            Text(if (isRunning) "Running..." else "▶ Run Triage", fontSize = 12.sp)
                                         }
-                                        Text(
-                                            text = "Query: ${rule.query()}" + (if (rule.isRegex()) " [regex]" else if (rule.isQueryMode()) " [query]" else " [literal]"),
-                                            fontSize = 11.sp,
-                                            color = colors.textMuted
-                                        )
-                                        if (isFlagged && rule.remediationHint().isNotEmpty()) {
-                                            Text(
-                                                text = "Hint: ${rule.remediationHint()}",
-                                                fontSize = 11.sp,
-                                                color = colors.accentPrimary
+                                    }
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedButton(onClick = {
+                                            openEditTemplateEditor(selectedTemplate, duplicateAsNew = false)
+                                        }) {
+                                            Text(if (selectedTemplate.isBuiltIn()) "Edit Copy" else "Edit", fontSize = 11.sp)
+                                        }
+
+                                        OutlinedButton(onClick = {
+                                            openEditTemplateEditor(selectedTemplate, duplicateAsNew = true)
+                                        }) {
+                                            Text("Duplicate", fontSize = 11.sp)
+                                        }
+
+                                        OutlinedButton(onClick = {
+                                            showRawJsonPreview = !showRawJsonPreview
+                                        }) {
+                                            Text(if (showRawJsonPreview) "View Rules" else "View JSON", fontSize = 11.sp)
+                                        }
+
+                                        OutlinedButton(onClick = {
+                                            copyToClipboard(
+                                                DiagnosticTemplateJson.toJson(selectedTemplate),
+                                                "Copied template JSON to clipboard"
                                             )
+                                        }) {
+                                            Text("Copy JSON", fontSize = 11.sp)
                                         }
-                                        if (isFlagged && ruleResult.sampleHitsJava().isNotEmpty()) {
-                                            for (sample in ruleResult.sampleHitsJava().take(3)) {
-                                                Text(
-                                                    text = "L${sample.lineNumberOneBased()}: ${sample.lineText()}",
-                                                    fontSize = 10.sp,
-                                                    color = colors.textSecondary,
-                                                    maxLines = 1
-                                                )
+
+                                        OutlinedButton(onClick = {
+                                            val savePath = showNativeSaveFileDialog("${selectedTemplate.id()}.json")
+                                            if (savePath != null) {
+                                                val res = DiagnosticTemplateRepository.exportTemplateToFile(selectedTemplate, File(savePath).toPath())
+                                                if (res.isRight) {
+                                                    ToastManager.success("Exported template to $savePath")
+                                                } else {
+                                                    ToastManager.error(res.left().toOption().get())
+                                                }
+                                            }
+                                        }) {
+                                            Text("Export", fontSize = 11.sp)
+                                        }
+
+                                        if (!selectedTemplate.isBuiltIn()) {
+                                            OutlinedButton(onClick = {
+                                                if (DiagnosticTemplateRepository.deleteUserTemplate(selectedTemplate.id())) {
+                                                    triageReport = null
+                                                    refreshTemplates()
+                                                    ToastManager.info("Deleted template '${selectedTemplate.name()}'")
+                                                }
+                                            }) {
+                                                Text("Delete", fontSize = 11.sp)
                                             }
                                         }
                                     }
                                 }
-                            } else {
-                                for (rule in selectedTemplate.rulesJava()) {
-                                    Column(
+
+                                if (activeSession == null) {
+                                    Text(
+                                        text = "Open a log file to run this diagnostic template.",
+                                        fontSize = 11.sp,
+                                        color = colors.severityWarn
+                                    )
+                                }
+
+                                Divider(Orientation.Horizontal)
+
+                                if (showRawJsonPreview) {
+                                    val formattedJson = remember(selectedTemplate) {
+                                        DiagnosticTemplateJson.toJson(selectedTemplate)
+                                    }
+                                    Box(
                                         modifier = Modifier
+                                            .weight(1f)
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(colors.surface)
                                             .border(1.dp, colors.border, RoundedCornerShape(4.dp))
-                                            .padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            .padding(10.dp)
+                                            .verticalScroll(rememberScrollState())
                                     ) {
+                                        Text(
+                                            text = formattedJson,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = colors.textPrimary
+                                        )
+                                    }
+                                } else {
+                                    // Triage Report Summary Banner (if run)
+                                    val activeReport = triageReport?.takeIf { it.template().id() == selectedTemplate.id() }
+                                    if (activeReport != null) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(colors.surfaceElevated)
+                                                .border(1.dp, colors.accentPrimary.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Badge(
-                                                label = rule.severity().displayLabel(),
-                                                textColor = colors.badgeWarningText,
-                                                backgroundColor = colors.badgeWarningBackground
-                                            )
                                             Text(
-                                                text = rule.name(),
+                                                text = "Triage completed in ${activeReport.durationMs()}ms — ${activeReport.flaggedRuleCount()}/${activeReport.totalRuleCount()} rules flagged (${activeReport.totalFlaggedLines()} unique lines)",
                                                 fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = colors.textPrimary
                                             )
+                                            if (activeReport.totalFlaggedLines() > 0L) {
+                                                DefaultButton(onClick = {
+                                                    onApplyFilterBitmap(
+                                                        "Template: ${selectedTemplate.name()}",
+                                                        activeReport.combinedFlaggedLines()
+                                                    )
+                                                    onDismiss()
+                                                }) {
+                                                    Text("⬡ Filter All Flagged (${activeReport.totalFlaggedLines()})", fontSize = 11.sp)
+                                                }
+                                            }
                                         }
-                                        if (rule.description().isNotEmpty()) {
-                                            Text(text = rule.description(), fontSize = 11.sp, color = colors.textSecondary)
-                                        }
-                                        Text(
-                                            text = "Query: ${rule.query()}" + (if (rule.isRegex()) " [regex]" else if (rule.isQueryMode()) " [query]" else " [literal]"),
-                                            fontSize = 11.sp,
-                                            color = colors.textMuted
-                                        )
-                                        if (rule.remediationHint().isNotEmpty()) {
-                                            Text(text = "Hint: ${rule.remediationHint()}", fontSize = 11.sp, color = colors.textSubtle)
+                                    }
+
+                                    // Rules / Results Scrollable List
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (activeReport != null) {
+                                            for (ruleResult in activeReport.ruleResultsJava()) {
+                                                val rule = ruleResult.rule()
+                                                val isFlagged = ruleResult.isFlagged()
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(colors.surface)
+                                                        .border(
+                                                            1.dp,
+                                                            if (isFlagged) colors.severityError.copy(alpha = 0.6f) else colors.border,
+                                                            RoundedCornerShape(4.dp)
+                                                        )
+                                                        .padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Badge(
+                                                                label = if (isFlagged) "FLAGGED • ${rule.severity().displayLabel()}" else "CLEAR",
+                                                                textColor = if (isFlagged) colors.badgeErrorText else colors.badgeSuccessText,
+                                                                backgroundColor = if (isFlagged) colors.badgeErrorBackground else colors.badgeSuccessBackground
+                                                            )
+                                                            Badge(
+                                                                label = rule.ruleType().displayLabel(),
+                                                                textColor = colors.textSecondary,
+                                                                backgroundColor = colors.surfaceElevated
+                                                            )
+                                                            Text(
+                                                                text = "${rule.name()} (${ruleResult.matchCount()} hits)",
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = colors.textPrimary
+                                                            )
+                                                        }
+                                                        if (ruleResult.matchCount() > 0L) {
+                                                            OutlinedButton(onClick = {
+                                                                onApplyFilterBitmap(
+                                                                    "Rule: ${rule.name()}",
+                                                                    ruleResult.matchingLines()
+                                                                )
+                                                                onDismiss()
+                                                            }) {
+                                                                Text("⬡ Filter Log", fontSize = 11.sp)
+                                                            }
+                                                        }
+                                                    }
+                                                    if (ruleResult.errorMessage().isDefined) {
+                                                        Text(
+                                                            text = "Error: ${ruleResult.errorMessage().get()}",
+                                                            fontSize = 11.sp,
+                                                            color = colors.severityError
+                                                        )
+                                                    }
+                                                    for (metricLine in ruleResult.metricsSummaryJava()) {
+                                                        Text(
+                                                            text = metricLine,
+                                                            fontSize = 10.5.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            color = colors.textEditor
+                                                        )
+                                                    }
+                                                    if (isFlagged && rule.remediationHint().isNotEmpty()) {
+                                                        Text(
+                                                            text = "Hint: ${rule.remediationHint()}",
+                                                            fontSize = 11.sp,
+                                                            color = colors.accentPrimary
+                                                        )
+                                                    }
+                                                    if (isFlagged && ruleResult.sampleHitsJava().isNotEmpty()) {
+                                                        for (sample in ruleResult.sampleHitsJava().take(3)) {
+                                                            Text(
+                                                                text = "L${sample.lineNumberOneBased()}: ${sample.lineText()}",
+                                                                fontSize = 10.sp,
+                                                                color = colors.textSecondary,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            for (rule in selectedTemplate.rulesJava()) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(colors.surface)
+                                                        .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                                                        .padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Badge(
+                                                            label = rule.severity().displayLabel(),
+                                                            textColor = colors.badgeWarningText,
+                                                            backgroundColor = colors.badgeWarningBackground
+                                                        )
+                                                        Badge(
+                                                            label = rule.ruleType().displayLabel(),
+                                                            textColor = colors.textSecondary,
+                                                            backgroundColor = colors.surfaceElevated
+                                                        )
+                                                        if (rule.includeFullEvent()) {
+                                                            Badge(
+                                                                label = "Full Event",
+                                                                textColor = colors.accentPrimary,
+                                                                backgroundColor = colors.surfaceElevated
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = rule.name(),
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = colors.textPrimary
+                                                        )
+                                                    }
+                                                    if (rule.description().isNotEmpty()) {
+                                                        Text(text = rule.description(), fontSize = 11.sp, color = colors.textSecondary)
+                                                    }
+                                                    Text(
+                                                        text = describeRuleSummary(rule),
+                                                        fontSize = 11.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = colors.textMuted
+                                                    )
+                                                    if (rule.remediationHint().isNotEmpty()) {
+                                                        Text(text = "Hint: ${rule.remediationHint()}", fontSize = 11.sp, color = colors.textSubtle)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -648,7 +954,458 @@ fun DiagnosticTemplatesDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun describeRuleSummary(rule: DiagnosticRule): String {
+    return when (rule.ruleType().id()) {
+        "aggregate" -> buildString {
+            append("Query: ${rule.query().ifBlank { "*" }}  |  Extract: /${rule.extractPattern()}/ (val=${rule.valueGroup()}${if (rule.groupByGroup() > 0) ", groupBy=${rule.groupByGroup()}" else ""})")
+            if (rule.postFilterMetric().isNotEmpty() && rule.postFilterValue().isNotEmpty()) {
+                append("  |  Filter: ${rule.postFilterMetric()} ${rule.postFilterOp()} ${rule.postFilterValue()}${rule.valueUnit()}")
             }
+        }
+        "process_filter" -> buildString {
+            append("Query: ${rule.query().ifBlank { "*" }}  |  Extract: /${rule.extractPattern()}/ (group=${rule.valueGroup()})")
+            if (rule.postFilterOp().isNotEmpty() && rule.postFilterValue().isNotEmpty()) {
+                append("  |  Filter: value ${rule.postFilterOp()} ${rule.postFilterValue()}")
+            }
+        }
+        "execution" -> buildString {
+            append("Start: /${rule.startPattern()}/  →  End: /${rule.endPattern()}/ (corrGroup=${rule.correlationGroup()})")
+            if (rule.maxDurationMs() >= 0L) append("  |  maxDuration=${rule.maxDurationMs()}ms")
+            if (rule.flagIncomplete()) append("  |  flagIncomplete=true")
+        }
+        else -> {
+            val mode = when {
+                rule.isRegex() -> "regex"
+                rule.isQueryMode() -> "query"
+                else -> "literal"
+            }
+            "Query: ${rule.query()} [$mode] (threshold >= ${rule.minMatchThreshold()})"
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TemplateEditorPanel(
+    title: String,
+    isRawJsonMode: Boolean,
+    onToggleRawJsonMode: (Boolean) -> Unit,
+    rawJsonText: String,
+    onRawJsonChange: (String) -> Unit,
+    templateId: String,
+    onTemplateIdChange: (String) -> Unit,
+    templateName: String,
+    onTemplateNameChange: (String) -> Unit,
+    templateDesc: String,
+    onTemplateDescChange: (String) -> Unit,
+    templateVersion: String,
+    onTemplateVersionChange: (String) -> Unit,
+    templateAuthor: String,
+    onTemplateAuthorChange: (String) -> Unit,
+    templateTags: String,
+    onTemplateTagsChange: (String) -> Unit,
+    rules: List<EditableRuleDraft>,
+    onRulesChange: (List<EditableRuleDraft>) -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = UmbrixTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.surfacePanel)
+            .border(1.dp, colors.accentPrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { onToggleRawJsonMode(!isRawJsonMode) }) {
+                    Text(if (isRawJsonMode) "Switch to Form Editor" else "Edit Raw JSON", fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onCancel) {
+                    Text("Cancel", fontSize = 11.sp)
+                }
+                DefaultButton(onClick = onSave) {
+                    Text("Save Template", fontSize = 12.sp)
+                }
+            }
+        }
+
+        Divider(Orientation.Horizontal)
+
+        if (isRawJsonMode) {
+            Text(
+                text = "Paste or edit the full portable template JSON below. Schema & RE2 regexes are validated on save.",
+                fontSize = 11.sp,
+                color = colors.textSecondary
+            )
+            TextArea(
+                value = rawJsonText,
+                onValueChange = onRawJsonChange,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Template Metadata
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Template ID (kebab-case)", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateId, onValueChange = onTemplateIdChange, modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(modifier = Modifier.weight(1.5f)) {
+                        Text("Display Name", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateName, onValueChange = onTemplateNameChange, modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(modifier = Modifier.weight(0.6f)) {
+                        Text("Version", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateVersion, onValueChange = onTemplateVersionChange, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(2f)) {
+                        Text("Description", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateDesc, onValueChange = onTemplateDescChange, modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tags (comma-separated)", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateTags, onValueChange = onTemplateTagsChange, modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(modifier = Modifier.weight(0.8f)) {
+                        Text("Author", fontSize = 11.sp, color = colors.textSecondary)
+                        TextField(value = templateAuthor, onValueChange = onTemplateAuthorChange, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                Divider(Orientation.Horizontal)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Rules (${rules.size})",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary
+                    )
+                    OutlinedButton(onClick = {
+                        val nextIdx = rules.size + 1
+                        onRulesChange(rules + EditableRuleDraft(id = "rule-$nextIdx", name = "Check $nextIdx"))
+                    }) {
+                        Text("+ Add Rule", fontSize = 11.sp)
+                    }
+                }
+
+                rules.forEachIndexed { index, rule ->
+                    fun updateRule(updated: EditableRuleDraft) {
+                        val mutable = rules.toMutableList()
+                        mutable[index] = updated
+                        onRulesChange(mutable)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Rule #${index + 1}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.accentPrimary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (index > 0) {
+                                    OutlinedButton(onClick = {
+                                        val mutable = rules.toMutableList()
+                                        val item = mutable.removeAt(index)
+                                        mutable.add(index - 1, item)
+                                        onRulesChange(mutable)
+                                    }) { Text("↑", fontSize = 10.sp) }
+                                }
+                                if (index < rules.lastIndex) {
+                                    OutlinedButton(onClick = {
+                                        val mutable = rules.toMutableList()
+                                        val item = mutable.removeAt(index)
+                                        mutable.add(index + 1, item)
+                                        onRulesChange(mutable)
+                                    }) { Text("↓", fontSize = 10.sp) }
+                                }
+                                OutlinedButton(onClick = {
+                                    val copy = rule.copy(id = "${rule.id}-copy", name = "${rule.name} (Copy)")
+                                    val mutable = rules.toMutableList()
+                                    mutable.add(index + 1, copy)
+                                    onRulesChange(mutable)
+                                }) { Text("Copy", fontSize = 10.sp) }
+                                if (rules.size > 1) {
+                                    OutlinedButton(onClick = {
+                                        val mutable = rules.toMutableList()
+                                        mutable.removeAt(index)
+                                        onRulesChange(mutable)
+                                    }) { Text("Remove", fontSize = 10.sp) }
+                                }
+                            }
+                        }
+
+                        // Rule Type & Severity Selectors
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Type:", fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.align(Alignment.CenterVertically))
+                            val typeOptions = listOf(
+                                "match" to "Match",
+                                "process_filter" to "Process → Filter",
+                                "aggregate" to "Aggregate / Timing",
+                                "execution" to "Execution Check"
+                            )
+                            for ((typeId, typeLabel) in typeOptions) {
+                                val selected = rule.ruleType == typeId
+                                OutlinedButton(onClick = { updateRule(rule.copy(ruleType = typeId)) }) {
+                                    Text(
+                                        text = if (selected) "● $typeLabel" else typeLabel,
+                                        fontSize = 10.5.sp,
+                                        color = if (selected) colors.accentPrimary else colors.textPrimary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Severity:", fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.align(Alignment.CenterVertically))
+                            for (sev in listOf("critical", "high", "medium", "low", "info")) {
+                                val selected = rule.severity == sev
+                                OutlinedButton(onClick = { updateRule(rule.copy(severity = sev)) }) {
+                                    Text(
+                                        text = if (selected) "● ${sev.uppercase()}" else sev.uppercase(),
+                                        fontSize = 10.sp,
+                                        color = if (selected) colors.accentPrimary else colors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(0.8f)) {
+                                Text("Rule ID", fontSize = 10.5.sp, color = colors.textSecondary)
+                                TextField(value = rule.id, onValueChange = { updateRule(rule.copy(id = it)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                            Column(modifier = Modifier.weight(1.5f)) {
+                                Text("Rule Name", fontSize = 10.5.sp, color = colors.textSecondary)
+                                TextField(value = rule.name, onValueChange = { updateRule(rule.copy(name = it)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                            Column(modifier = Modifier.weight(0.5f)) {
+                                Text("Min Hits", fontSize = 10.5.sp, color = colors.textSecondary)
+                                TextField(value = rule.minMatchThreshold, onValueChange = { updateRule(rule.copy(minMatchThreshold = it)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+
+                        if (rule.ruleType != "execution") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                Column(modifier = Modifier.weight(2f)) {
+                                    Text(
+                                        text = if (rule.ruleType == "match") "Query / Pattern (* for all lines)" else "Pre-Filter Query (* for all lines)",
+                                        fontSize = 10.5.sp,
+                                        color = colors.textSecondary
+                                    )
+                                    TextField(value = rule.query, onValueChange = { updateRule(rule.copy(query = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.isRegex, onCheckedChange = { updateRule(rule.copy(isRegex = it, isQueryMode = if (it) false else rule.isQueryMode)) })
+                                    Text("Regex", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.isQueryMode, onCheckedChange = { updateRule(rule.copy(isQueryMode = it, isRegex = if (it) false else rule.isRegex)) })
+                                    Text("QueryDSL", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.matchCase, onCheckedChange = { updateRule(rule.copy(matchCase = it)) })
+                                    Text("Case", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.includeFullEvent, onCheckedChange = { updateRule(rule.copy(includeFullEvent = it)) })
+                                    Text("Full Event", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                            }
+                        }
+
+                        if (rule.ruleType == "process_filter" || rule.ruleType == "aggregate") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(2f)) {
+                                    Text("Extract Pattern (RE2 with capture groups)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.extractPattern, onValueChange = { updateRule(rule.copy(extractPattern = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Column(modifier = Modifier.weight(0.5f)) {
+                                    Text("Value Grp", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.valueGroup, onValueChange = { updateRule(rule.copy(valueGroup = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                if (rule.ruleType == "aggregate") {
+                                    Column(modifier = Modifier.weight(0.5f)) {
+                                        Text("GroupBy Grp", fontSize = 10.5.sp, color = colors.textSecondary)
+                                        TextField(value = rule.groupByGroup, onValueChange = { updateRule(rule.copy(groupByGroup = it)) }, modifier = Modifier.fillMaxWidth())
+                                    }
+                                    Column(modifier = Modifier.weight(0.5f)) {
+                                        Text("Unit (ms)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                        TextField(value = rule.valueUnit, onValueChange = { updateRule(rule.copy(valueUnit = it)) }, modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Post-Filter Metric (value, avg, p95, max, sum, count)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.postFilterMetric, onValueChange = { updateRule(rule.copy(postFilterMetric = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Column(modifier = Modifier.weight(0.6f)) {
+                                    Text("Op (>, >=, <, ==, !=, contains)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.postFilterOp, onValueChange = { updateRule(rule.copy(postFilterOp = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Target Value (e.g. 500 or ORD-123)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.postFilterValue, onValueChange = { updateRule(rule.copy(postFilterValue = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+
+                        if (rule.ruleType == "execution") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Start Pattern (RE2)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.startPattern, onValueChange = { updateRule(rule.copy(startPattern = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("End Pattern (RE2)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.endPattern, onValueChange = { updateRule(rule.copy(endPattern = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                Column(modifier = Modifier.weight(0.6f)) {
+                                    Text("Correlation Grp", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.correlationGroup, onValueChange = { updateRule(rule.copy(correlationGroup = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Column(modifier = Modifier.weight(0.8f)) {
+                                    Text("Max Duration ms (-1=off)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                    TextField(value = rule.maxDurationMs, onValueChange = { updateRule(rule.copy(maxDurationMs = it)) }, modifier = Modifier.fillMaxWidth())
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.flagIncomplete, onCheckedChange = { updateRule(rule.copy(flagIncomplete = it)) })
+                                    Text("Flag Incomplete", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Checkbox(checked = rule.includeFullEvent, onCheckedChange = { updateRule(rule.copy(includeFullEvent = it)) })
+                                    Text("Full Event", fontSize = 10.5.sp, color = colors.textPrimary)
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1.5f)) {
+                                Text("Remediation Hint (optional)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                TextField(value = rule.remediationHint, onValueChange = { updateRule(rule.copy(remediationHint = it)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Runbook URL (optional)", fontSize = 10.5.sp, color = colors.textSecondary)
+                                TextField(value = rule.runbookUrl, onValueChange = { updateRule(rule.copy(runbookUrl = it)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiSkillPromptPanel(
+    promptText: String,
+    onCopyPrompt: () -> Unit,
+    onPasteAndImport: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = UmbrixTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.surfacePanel)
+            .border(1.dp, colors.accentPrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "AI Skill.md Prompt for Authoring Umbrix Templates",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = "Copy & paste into Antigravity, Claude Code, Cursor, or ChatGPT — or let MCP agents call get_issue_template_schema + save_issue_template directly.",
+                    fontSize = 11.sp,
+                    color = colors.textSecondary
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DefaultButton(onClick = onCopyPrompt) {
+                    Text("📋 Copy Skill.md Prompt", fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onPasteAndImport) {
+                    Text("Paste AI JSON & Import", fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onClose) {
+                    Text("← Back", fontSize = 12.sp)
+                }
+            }
+        }
+
+        Divider(Orientation.Horizontal)
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                .padding(12.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = promptText,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.textPrimary
+            )
         }
     }
 }
@@ -657,6 +1414,7 @@ fun DiagnosticTemplatesDialog(
 private fun DiagnosticTemplatesGuidePanel(
     userTemplatesDir: String,
     sharedTeamDir: String,
+    onOpenAiSkill: () -> Unit,
     onCloseGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -683,54 +1441,52 @@ private fun DiagnosticTemplatesGuidePanel(
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "Repeatable off-heap log triage checklists for your team and MCP-connected AI agents.",
+                    text = "Repeatable off-heap log triage, aggregation, execution checks & AI-authored templates.",
                     fontSize = 11.sp,
                     color = colors.textSecondary
                 )
             }
-            OutlinedButton(onClick = onCloseGuide) {
-                Text("← Back to Templates", fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DefaultButton(onClick = onOpenAiSkill) {
+                    Text("✨ Open AI Skill Prompt", fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onCloseGuide) {
+                    Text("← Back to Templates", fontSize = 12.sp)
+                }
             }
         }
 
         Divider(Orientation.Horizontal)
 
         GuideSection(
-            title = "1. Running Triage on an Open Log",
+            title = "1. Supported Rule Types",
             bullets = listOf(
-                "Open any log file in Umbrix, pick a template from the left sidebar, and click '▶ Run Triage'.",
-                "Each rule scans the log off-heap using literal, ReDoS-safe RE2 regex, or Umbrix query expressions.",
-                "Rules exceeding their hit threshold are marked FLAGGED with match counts, sample lines, and remediation hints.",
-                "Click '⬡ Filter All Flagged' (or '⬡ Filter Log' on a single rule) to filter the main viewport directly to those lines."
+                "Match: Fast off-heap literal, RE2 regex, Umbrix QueryDSL, or wildcard (*) matching.",
+                "Process → Filter: Narrow candidate lines, extract a field via RE2 capture group, and filter by numeric (>, >=, <, ==, !=) or string (==, !=, contains) criteria.",
+                "Aggregate / Timing: Extract numeric/duration values, optionally group by endpoint/order/thread, compute count/sum/avg/min/p50/p95/p99/max, and flag groups exceeding post-filter thresholds.",
+                "Execution Check: Correlate Start & End patterns by ID, measure wall-clock duration from line timestamps, and flag slow (> maxDurationMs) or incomplete/hung executions."
             )
         )
 
         GuideSection(
-            title = "2. Three Ways to Share Templates With Your Team",
+            title = "2. Creating, Editing & Sharing Templates",
             bullets = listOf(
-                "Shared Team Folder (Best for teams): Set 'Shared Team Templates Folder' above to a Git-tracked repo folder, shared drive, or synced cloud folder containing .json templates, then click 'Apply & Reload'. Everyone pointing at that folder gets updates automatically.",
-                "Export / Import .json File: Select any template and click 'Export' to save <template-id>.json. Send it in Slack, Jira, PRs, or runbooks. Teammates click 'Import JSON' to save it locally.",
-                "Copy JSON to Clipboard: Click 'Copy JSON' to copy the portable JSON definition for quick pasting into tickets, chat, or AI prompts."
+                "Edit / Duplicate / View JSON: Select any template to edit all rules, duplicate built-in presets, preview raw JSON, copy JSON, export to file, or delete user templates.",
+                "Paste JSON: Copy a template JSON from chat, Slack, or an AI assistant and click 'Paste JSON' to validate and import in one click.",
+                "Shared Team Folder: Point 'Shared Team Templates Folder' to a Git repo or shared drive so your whole team stays in sync.",
+                "Storage precedence: Built-In Presets → Shared Team Folder → User Folder ($userTemplatesDir). Shared folder: ${sharedTeamDir.ifBlank { "(not configured)" }}"
             )
         )
 
         GuideSection(
-            title = "3. Storage Locations & Override Precedence",
+            title = "3. AI Agent & MCP Server Exposure",
             bullets = listOf(
-                "Templates load in precedence order: Built-In Presets → Shared Team Folder → User Folder (highest priority).",
-                "User templates folder: $userTemplatesDir",
-                "Configured shared team folder: ${sharedTeamDir.ifBlank { "(not configured — set above to enable)" }}",
-                "Saving or importing a template with the same ID as a built-in or shared template overrides it locally without modifying the shared copy."
-            )
-        )
-
-        GuideSection(
-            title = "4. AI Agent & MCP Server Exposure",
-            bullets = listOf(
-                "Umbrix's embedded MCP server automatically exposes all built-in, user, and team-shared templates to connected AI agents (Claude, Cursor, Antigravity, etc.):",
-                "• list_issue_templates(tag?) — Lists available templates and tags (works even before opening a log).",
-                "• get_issue_template(template_id) — Returns the full portable JSON definition, queries, and remediation hints.",
-                "• run_issue_template(template_id, max_samples?) — Evaluates a template against the currently open log session and returns a DLP-sanitized triage report."
+                "No MCP required: Click '✨ AI Skill Prompt' above to copy a universal SKILL.md prompt for Antigravity, Claude Code, Cursor, or ChatGPT, then click 'Paste JSON' to import the AI's output.",
+                "With Umbrix MCP Server connected, AI agents can inspect, author, and run templates directly:",
+                "• get_issue_template_schema() — Returns the canonical JSON schema, RE2 guidelines, and worked examples.",
+                "• save_issue_template(template_json, overwrite?) — Validates RE2 safety and saves a new/updated template.",
+                "• delete_issue_template(template_id) — Deletes a user-saved template.",
+                "• list_issue_templates(tag?), get_issue_template(template_id), run_issue_template(template_id, max_samples?)"
             )
         )
     }

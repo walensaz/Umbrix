@@ -219,14 +219,32 @@ object DiagnosticTemplateRepository {
   def importTemplateFromFile(sourceFile: Path): Either[String, DiagnosticTemplate] = {
     try {
       val rawJson = Files.readString(sourceFile, StandardCharsets.UTF_8)
-      DiagnosticTemplateJson.fromJson(rawJson, source = "user").map { template =>
-        saveUserTemplate(template)
-        template
-      }
+      importTemplateFromJson(rawJson, overwrite = true)
     } catch {
       case err: Throwable =>
         Left(s"Failed to import template from ${sourceFile.toString}: ${err.getMessage}")
     }
+  }
+
+  /**
+   * Parses, validates (including RE2 regex safety), and persists a template from raw JSON text
+   * into the user templates directory. Shared by UI Paste-JSON and MCP `save_issue_template`.
+   */
+  def importTemplateFromJson(rawJson: String, overwrite: Boolean = true): Either[String, DiagnosticTemplate] = {
+    for {
+      parsed <- DiagnosticTemplateJson.fromJson(rawJson, source = "user")
+      validated <- DiagnosticTemplateJson.validateTemplate(parsed)
+      saved <- {
+        val safeFileName = sanitizeFileName(validated.id) + ".json"
+        val targetPath = userTemplatesDirectory.resolve(safeFileName)
+        if (!overwrite && Files.exists(targetPath)) {
+          Left(s"Template '${validated.id}' already exists in user templates. Pass overwrite=true to replace it.")
+        } else {
+          saveUserTemplate(validated)
+          Right(validated)
+        }
+      }
+    } yield saved
   }
 
   /** Exports a template to a standalone JSON file for team sharing. */

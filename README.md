@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="assets/branding/darker_left_variation/umbrix_256x256_transparent.png" alt="Umbrix Logo" width="128" height="128" />
-  <h1>Umbrix</h1>
+  <img src="assets/branding/darker_left_variation/umbrix_256x256_transparent.png" alt="Umbrix large log file viewer and analyzer logo" width="128" height="128" />
+  <h1>Umbrix — Fast Large Log File Viewer &amp; Analyzer</h1>
   <p>
-    <strong>Desktop log &amp; forensic analysis workstation for 20GB–100GB+ files.</strong><br />
+    <strong>Desktop log viewer &amp; forensic analysis workstation for 20GB–100GB+ files on Windows &amp; macOS.</strong><br />
     &lt;70ms first render &bull; ~0.04% index RAM overhead &bull; 0 bytes of log data on the JVM heap.
   </p>
 
@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-1B2230?style=for-the-badge&color=0EA5A4&labelColor=1B2230" alt="Platforms: Windows & macOS" />
     <img src="https://img.shields.io/badge/Runtime-JDK%2025%20LTS%20%7C%20Scala%203-1B2230?style=for-the-badge&color=3B82F6&labelColor=1B2230" alt="JDK 25 LTS & Scala 3" />
     <a href="#licensing">
-      <img src="https://img.shields.io/badge/Beta-Free%20Public%20Release-1B2230?style=for-the-badge&color=10B981&labelColor=1B2230" alt="Free Public Beta" />
+      <img src="https://img.shields.io/badge/Free-Personal%20%26%20OSS%20%7C%20No%20DRM-1B2230?style=for-the-badge&color=10B981&labelColor=1B2230" alt="Free for Personal and Open Source, No DRM" />
     </a>
   </p>
 
@@ -32,9 +32,9 @@
 
 ---
 
-Umbrix keeps log bytes off-heap in the OS page cache (`java.lang.foreign.MemorySegment`) and uses the Java Vector API (`jdk.incubator.vector`) to scan, index, and search multi-gigabyte files without freezing the UI or blowing out RAM.
+Umbrix is a fast desktop **large log file viewer and analyzer** built to open, search, filter, and live-tail multi-gigabyte log files (20GB–100GB+) on **Windows and macOS** without freezing the UI or running out of memory. It keeps raw log bytes off-heap in the OS page cache (`java.lang.foreign.MemorySegment`) and uses SIMD via the Java Vector API (`jdk.incubator.vector`) for instant scrolling, regex search, stack-trace folding, and local MCP/AI log triage.
 
-> **Status & Pricing Note:** Umbrix is currently in **early public release / beta** and is **completely free to use** right now. Payment checkout and code-signing certificates aren't set up yet while v1.x stabilizes—see [Licensing](#licensing) and [Unsigned Binary Instructions](#opening-unsigned-binaries-windows--macos) below.
+> **Free to Use & Early Release Note:** Umbrix is **permanently free** for personal projects, open-source work, education, unlimited evaluation, and emergency outage triage—with **no subscriptions, no DRM, no telemetry, and no file-size limits** (and all early-release usage is free; see [Licensing](#licensing)). Early `v1.x` binaries are not code-signed yet—see [Opening Unsigned Binaries](#opening-unsigned-binaries-windows--macos) below.
 
 ---
 
@@ -232,7 +232,7 @@ Bug reports, feature requests, and pull requests are welcome:
 
 ## Licensing
 
-Umbrix is **free to download, build, and use during beta / early public release**—there is no paywall, license check, or checkout set up yet while v1.x stabilizes.
+Umbrix is **permanently free** for personal projects, open-source work, education, unlimited evaluation, and emergency outage triage—with **no DRM, no telemetry, no subscriptions, and no file-size limits**. During early public release (`v1.x`), all usage is free with no commercial license required.
 
-- **Core Application:** Copyright (c) 2026 Zachary Walensa. Source-available under [LICENSE](LICENSE) (redistribution/reselling as a commercial product or hosted service, as well as AI/ML training or TDM dataset harvesting, are not permitted without written permission; post-GA honor-system commercial tiers are outlined in [COMMERCIAL_AND_LICENSING.md](COMMERCIAL_AND_LICENSING.md)).
+- **Core Application:** Copyright (c) 2026 Zachary Walensa. Source-available under [LICENSE](LICENSE) (redistribution/reselling as a commercial product or hosted service, as well as AI/ML training or TDM dataset harvesting, are not permitted without written permission; optional post-GA honor-system one-time commercial licenses are outlined in [COMMERCIAL_AND_LICENSING.md](COMMERCIAL_AND_LICENSING.md)).
 - **Plugin SDK (`:umbrix-plugin-api`, `:umbrix-plugin-ui-api`):** Open source under **Apache 2.0**.

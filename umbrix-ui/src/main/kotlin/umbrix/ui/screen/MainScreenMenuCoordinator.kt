@@ -159,7 +159,8 @@ class MainScreenMenuCoordinator(
                 } else {
                     tab.topVisibleLine
                 }
-                val filteredView = session.createFilteredView(searchResult.matchingLines())
+                val effectiveBitmap = tab.resolveEffectiveSearchBitmap() ?: searchResult.matchingLines()
+                val filteredView = session.createFilteredView(effectiveBitmap)
                 val virtualIndex = filteredView.virtualIndexForPhysicalLine(currentPhysical)
                 val totalFiltered = filteredView.totalFilteredLines()
                 val maxVirtualTop = maxOf(0L, totalFiltered - tab.visibleRowCount)
@@ -168,7 +169,8 @@ class MainScreenMenuCoordinator(
                 tab.selectedLineIndex = resolvedPhysical
                 tab.isFilteredView = true
             } else {
-                val filteredView = session.createFilteredView(searchResult.matchingLines())
+                val effectiveBitmap = tab.resolveEffectiveSearchBitmap() ?: searchResult.matchingLines()
+                val filteredView = session.createFilteredView(effectiveBitmap)
                 val currentPhysical = tab.selectedLineIndex ?: filteredView.physicalLineForVirtualIndex(tab.topVisibleLine)
                 if (tab.isTemporalFocusActive) {
                     val relativeTop = (currentPhysical - tab.temporalFocusStartLine).coerceIn(

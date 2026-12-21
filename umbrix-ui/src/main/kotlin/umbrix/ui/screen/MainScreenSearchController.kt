@@ -228,9 +228,10 @@ object MainScreenSearchController {
         if (needles.isEmpty()) return
 
         if (tab.isFilteredView) {
-            val totalFiltered = result.totalMatches()
+            val effectiveBitmap = tab.resolveEffectiveSearchBitmap() ?: result.matchingLines()
+            val totalFiltered = effectiveBitmap.longCardinality
             if (totalFiltered <= 0L) return
-            val filteredView = session.createFilteredView(result.matchingLines())
+            val filteredView = session.createFilteredView(effectiveBitmap)
 
             fun getFilteredLineIntervals(vLine: Long): List<Pair<Int, Int>> {
                 if (vLine < 0L || vLine >= totalFiltered) return emptyList()

@@ -13,7 +13,7 @@ Umbrix employs a multi-tiered, headless testing architecture designed for determ
 | **Core & Domain** | **MUnit 3 (`1.0.4`)** | `:umbrix-core`, `:umbrix-index` | Zero-boxing opaque types, 64-bit RoaringBitmap, two-level sparse index arithmetic, query AST parser |
 | **Native & SIMD** | **MUnit 3 (`1.0.4`)** | `:umbrix-simd`, `:umbrix-vfs` | AVX-512 / AVX2 vector kernels, 64-byte alignment prologue, FFM Panama downcalls, Win32 IOCP / POSIX pread |
 | **MCP & Agent Bridge** | **MUnit 3 (`1.0.4`)** | `:umbrix-mcp` | Zero-allocation `jsoniter-scala` serialization, jtokkit BPE token counting |
-| **UI State & Telemetry** | **JUnit 5 + `kotlin.test`** | `:umbrix-ui` | Headless Compose state, LRU `HighlightCache`, length clamping (`4,096` chars), forensic error interceptor |
+| **UI State, Focus & Telemetry** | **JUnit 5 + Vintage (`compose.desktop.uiTestJUnit4`)** | `:umbrix-ui` | Headless Compose Desktop UI focus/key-routing tests, clipboard extraction, LRU `HighlightCache`, length clamping (`4,096` chars), forensic error interceptor |
 | **App Composition** | **MUnit 3 (`1.0.4`)** | `:umbrix-app` | Entry point launcher, CLI arguments parsing, DI composition root |
 
 ---
@@ -23,8 +23,9 @@ Umbrix employs a multi-tiered, headless testing architecture designed for determ
 To ensure UI tests execute deterministically on headless CI servers without X11, Wayland, or desktop display servers:
 1. **No Live Window Spawning:** UI unit tests never invoke `application { Window { ... } }` directly.
 2. **State & Pure Model Verification:** Tests exercise Compose reactive states (`WorkspaceTab`, `WorkstationKeyDispatcher`, `ViewportState`), annotated string builders, and error handlers directly as pure JVM unit tests.
-3. **Safety Clamping Tests:** `Virtual64ViewportTest.kt` verifies that lines exceeding `4,096` characters are clamped to prevent Skia font shaping exhaustion.
-4. **Cache & Throughput Benchmarks:** `HighlightCacheTest.kt` verifies LRU eviction (strictly capped at 512 entries) and executes microbenchmarks exceeding 1,000,000 calls/sec without intermediate allocations.
+3. **Headless Compose Focus & Keyboard Routing Tests:** `ViewportCopyAndKeyInputTest.kt` uses Compose Desktop's offscreen test runner (`compose.desktop.uiTestJUnit4` via JUnit Vintage) against real `LogViewportCanvas` + `LogSession` instances to verify focus-target modifier ordering (`onKeyEvent` preceding `focusable()`), sibling `TextField` focus isolation, and navigation keys. Clipboard actions expose injectable `clipboardWriter` / `onCopy` seams (`TabCopyClipboardTest.kt`) so headless CI runs never touch the OS clipboard.
+4. **Safety Clamping Tests:** `Virtual64ViewportTest.kt` verifies that lines exceeding `4,096` characters are clamped to prevent Skia font shaping exhaustion.
+5. **Cache & Throughput Benchmarks:** `HighlightCacheTest.kt` verifies LRU eviction (strictly capped at 512 entries) and executes microbenchmarks exceeding 1,000,000 calls/sec without intermediate allocations.
 
 ---
 

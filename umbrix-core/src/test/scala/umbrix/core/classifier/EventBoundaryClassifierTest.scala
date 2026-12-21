@@ -121,4 +121,45 @@ class EventBoundaryClassifierTest extends FunSuite {
       storageReader.close()
     }
   }
+
+  test("time-of-day header format preserves unindented, digit-leading, and embedded-timestamp continuation lines") {
+    val logContent: String =
+      """15:09:12.123 [INFO] [svc-a] thread-xyz: order processing started
+        |orderId=ORD-9912
+        |200 OK status from downstream
+        |"createdAt": "15:09:10.000", "retryCount": 2
+        |final summary line for order ORD-9912
+        |15:09:13.456 [WARN] [svc-a] thread-abc: next independent log event
+        |""".stripMargin
+
+    val tempFile: File = File.createTempFile("umbrix-tod-multiline-test-", ".log")
+    tempFile.deleteOnExit()
+    Files.write(tempFile.toPath, logContent.getBytes(StandardCharsets.UTF_8))
+
+    val storageReader: LogStorageReader = MemoryMappedLogReader.open(tempFile.toPath)
+    try {
+      val indexer: PhysicalLineIndexerImpl = PhysicalLineIndexerImpl.build(storageReader)
+      val classifier: EventBoundaryClassifier = EventBoundaryClassifier.build(indexer)
+
+      assertEquals(classifier.totalEvents, 2L)
+      assert(classifier.isEventHeader(LineIndex(0L)))
+      assert(!classifier.isEventHeader(LineIndex(1L)))
+      assert(!classifier.isEventHeader(LineIndex(2L)))
+      assert(!classifier.isEventHeader(LineIndex(3L)))
+      assert(!classifier.isEventHeader(LineIndex(4L)))
+      assert(classifier.isEventHeader(LineIndex(5L)))
+      assertEquals(classifier.eventLineSpan(LineIndex(0L)), 5L)
+
+      val rawMatches = new org.roaringbitmap.longlong.Roaring64NavigableMap()
+      rawMatches.addLong(1L) // hits "orderId=ORD-9912"
+      val expanded = classifier.expandMatchesToFullEvents(rawMatches)
+      assertEquals(expanded.getLongCardinality, 5L)
+      for (line <- 0L to 4L) {
+        assert(expanded.contains(line), s"Expected full event to include line $line")
+      }
+      assert(!expanded.contains(5L))
+    } finally {
+      storageReader.close()
+    }
+  }
 }

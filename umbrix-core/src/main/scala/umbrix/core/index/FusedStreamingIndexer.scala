@@ -164,12 +164,28 @@ object FusedStreamingIndexer {
     }
   }
 
-  private def buildFinalResult(state: FusedBuildState): FusedIndexingResult = {
+  private def buildFinalResult(state: FusedBuildState, storageReader: LogStorageReader): FusedIndexingResult = {
     state.flushContinuationRun()
     val totalLines = state.currentLineCounter + 1L
     val finalIndex = new TwoLevelSparseIndex(state.superTable, state.intraTable, totalLines)
+    if (storageReader != null) {
+      val tempIndexer = new umbrix.index.PhysicalLineIndexerImpl(storageReader, finalIndex)
+      umbrix.index.TemporalCheckpointBuilder.appendTailCheckpoint(
+        tempIndexer,
+        state.temporalLines,
+        state.temporalMicros,
+        totalLines,
+        state.detectedTemporalFormat
+      )
+    }
     val hasDate: Boolean = state.detectedTemporalFormat != TemporalCheckpointTable.FormatTimeOfDay
-    val finalTemporal = new TemporalCheckpointTable(state.temporalLines, state.temporalMicros, LineIndex(totalLines), hasDate)
+    val finalTemporal = new TemporalCheckpointTable(
+      state.temporalLines,
+      state.temporalMicros,
+      LineIndex(totalLines),
+      hasDate,
+      state.detectedTemporalFormat
+    )
     FusedIndexingResult(finalIndex, finalTemporal, state.continuationBitmap)
   }
 
@@ -332,39 +348,29 @@ object FusedStreamingIndexer {
         val nlMask: Long = matchMask.toLong
 
         if (nlMask != 0L) {
-          val nextByteChunk: ByteVector = ByteVector.fromMemorySegment(
-            preferredSpecies,
-            chunkSlice,
-            currentByteOffset + 1L,
-            nativeByteOrder
-          )
-          val isContinuationChar: VectorMask[java.lang.Byte] = {
-            val detectedFmt: Int = state.detectedTemporalFormat
-            if (detectedFmt == TemporalCheckpointTable.FormatIsoOrDotted ||
-                detectedFmt == TemporalCheckpointTable.FormatUsOrEurDate ||
-                detectedFmt == TemporalCheckpointTable.FormatTwoDigitYear ||
-                detectedFmt == TemporalCheckpointTable.FormatTimeOfDay ||
-                detectedFmt == TemporalCheckpointTable.FormatUnixEpoch) {
-              // Numeric-leading timestamps: any line not starting with '0'..'9' is a continuation candidate
-              nextByteChunk.compare(VectorOperators.ULT, '0'.toByte)
-                .or(nextByteChunk.compare(VectorOperators.UGT, '9'.toByte))
-            } else if (detectedFmt == TemporalCheckpointTable.FormatSyslog ||
-                       detectedFmt == TemporalCheckpointTable.FormatMonthDayTime) {
-              nextByteChunk.compare(VectorOperators.ULT, 'A'.toByte)
-                .or(nextByteChunk.compare(VectorOperators.UGT, 'Z'.toByte))
-            } else if (detectedFmt == TemporalCheckpointTable.FormatApacheClf) {
-              nextByteChunk.eq('['.toByte).not()
+          val hasContinuationCandidate: Boolean = {
+            if (state.detectedTemporalFormat != TemporalCheckpointTable.FormatUnknown) {
+              // When a timestamp format is locked in, leading characters alone (e.g. '0'..'9')
+              // do not guarantee a valid timestamp header; evaluate every line boundary for exact
+              // bit-for-bit parity with EventBoundaryClassifier.
+              true
             } else {
+              val nextByteChunk: ByteVector = ByteVector.fromMemorySegment(
+                preferredSpecies,
+                chunkSlice,
+                currentByteOffset + 1L,
+                nativeByteOrder
+              )
               val isWhitespaceOrControl: VectorMask[java.lang.Byte] =
                 nextByteChunk.compare(VectorOperators.ULE, 0x20.toByte)
-              isWhitespaceOrControl
+              val isContinuationChar: VectorMask[java.lang.Byte] = isWhitespaceOrControl
                 .or(nextByteChunk.eq('a'.toByte))
                 .or(nextByteChunk.eq('.'.toByte))
                 .or(nextByteChunk.eq('C'.toByte))
                 .or(nextByteChunk.eq('S'.toByte))
+              (nlMask & isContinuationChar.toLong) != 0L
             }
           }
-          val hasContinuationCandidate: Boolean = (nlMask & isContinuationChar.toLong) != 0L
           val matchesInVector: Int = java.lang.Long.bitCount(nlMask)
 
           if (!hasContinuationCandidate &&
@@ -527,7 +533,7 @@ object FusedStreamingIndexer {
 
         if (transferred0 < chunk0BytesToRead || transferred0.toLong >= fileSize) {
           // File fits entirely in Chunk 0 (or truncated cleanly before EOF)
-          val result = buildFinalResult(state)
+          val result = buildFinalResult(state, storageReader)
           sharedArena.close()
           fileChannel.close()
           trimWorkingSetSafely(storageReader)
@@ -599,7 +605,7 @@ object FusedStreamingIndexer {
                   onChunkUpdate(snap, scannedOffset, fileSize, linesFound)
                 }
 
-                resultFuture.complete(buildFinalResult(state))
+                resultFuture.complete(buildFinalResult(state, storageReader))
               } catch {
                 case e: Throwable =>
                   resultFuture.completeExceptionally(e)

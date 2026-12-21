@@ -319,7 +319,7 @@ class LogSession(
    * @return primitive long array of length 2: [startLine, endLine]
    */
   def seekLineRangeBounds(startMicros: Long, endMicros: Long): Array[Long] = {
-    val (startLine, endLine) = temporalIndex.seekLineRange(EpochMicros(startMicros), EpochMicros(endMicros))
+    val (startLine, endLine) = temporalIndex.seekExactLineRange(indexer, EpochMicros(startMicros), EpochMicros(endMicros))
     Array(startLine.value, endLine.value)
   }
 
@@ -744,194 +744,194 @@ object LogSession {
         @volatile var minimapProgress: Double = 0.0
 
         val temporalFuturePromise = new CompletableFuture[TemporalCheckpointTable]()
-      val classifierFuturePromise = new CompletableFuture[EventBoundaryClassifier]()
-      val minimapFuturePromise = new CompletableFuture[MinimapDensityTable]()
-      val latencyGapFuturePromise = new CompletableFuture[LatencyGapResult]()
+        val classifierFuturePromise = new CompletableFuture[EventBoundaryClassifier]()
+        val minimapFuturePromise = new CompletableFuture[MinimapDensityTable]()
+        val latencyGapFuturePromise = new CompletableFuture[LatencyGapResult]()
 
-      def triggerMinimapAndLatencyGap(finalIndexer: PhysicalLineIndexerImpl, tFuture: CompletableFuture[TemporalCheckpointTable]): Unit = {
-        val gFuture = LatencyGapScanner.buildAsync(tFuture, LatencyGapScanner.DefaultThresholdMicros)
-        gFuture.whenComplete((gRes, gErr) => {
-          if (gErr != null) {
-            latencyGapFuturePromise.complete(LatencyGapResult.empty)
-          } else {
-            latencyGapFuturePromise.complete(gRes)
-          }
-        })
+        def triggerMinimapAndLatencyGap(finalIndexer: PhysicalLineIndexerImpl, tFuture: CompletableFuture[TemporalCheckpointTable]): Unit = {
+          val gFuture = LatencyGapScanner.buildAsync(tFuture, LatencyGapScanner.DefaultThresholdMicros)
+          gFuture.whenComplete((gRes, gErr) => {
+            if (gErr != null) {
+              latencyGapFuturePromise.complete(LatencyGapResult.empty)
+            } else {
+              latencyGapFuturePromise.complete(gRes)
+            }
+          })
 
-        val mFuture = MinimapScanner.buildAsync(
-          finalIndexer,
-          resolvedProfile,
-          (p: Double) => minimapProgress = p
-        )
-        mFuture.whenComplete((res, err) => {
-          if (err != null) {
-            minimapFuturePromise.completeExceptionally(err)
-          } else {
-            minimapFuturePromise.complete(res)
-          }
-        })
-      }
+          val mFuture = MinimapScanner.buildAsync(
+            finalIndexer,
+            resolvedProfile,
+            (p: Double) => minimapProgress = p
+          )
+          mFuture.whenComplete((res, err) => {
+            if (err != null) {
+              minimapFuturePromise.completeExceptionally(err)
+            } else {
+              minimapFuturePromise.complete(res)
+            }
+          })
+        }
 
-      def triggerTier2(finalIndexer: PhysicalLineIndexerImpl): Unit = {
-        val tFuture = TemporalCheckpointTable.buildAsync(
-          finalIndexer,
-          (p: Double) => temporalProgress = p
-        )
-        tFuture.whenComplete((res, err) => {
-          if (err != null) {
-            temporalFuturePromise.completeExceptionally(err)
-            latencyGapFuturePromise.complete(LatencyGapResult.empty)
-          } else {
-            temporalFuturePromise.complete(res)
-            val gFuture = LatencyGapScanner.buildAsync(tFuture, LatencyGapScanner.DefaultThresholdMicros)
-            gFuture.whenComplete((gRes, gErr) => {
-              if (gErr != null) {
-                latencyGapFuturePromise.complete(LatencyGapResult.empty)
-              } else {
-                latencyGapFuturePromise.complete(gRes)
-              }
-            })
-          }
-        })
-
-        val cFuture = EventBoundaryClassifier.buildAsync(
-          finalIndexer,
-          (p: Double) => classifierProgress = p
-        )
-        cFuture.whenComplete((res, err) => {
-          if (err != null) {
-            classifierFuturePromise.completeExceptionally(err)
-          } else {
-            classifierFuturePromise.complete(res)
-            try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
-            if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path) && !isLiveStream) {
-              tFuture.whenComplete((tRes, tErr) => {
-                if (tErr == null && tRes != null) {
-                  CompletableFuture.runAsync(() => {
-                    PersistentIndexCache.saveTier2(storageReader.path, storageReader, tRes, res.continuationLinesBitmap)
-                    try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
-                  })
+        def triggerTier2(finalIndexer: PhysicalLineIndexerImpl): Unit = {
+          val tFuture = TemporalCheckpointTable.buildAsync(
+            finalIndexer,
+            (p: Double) => temporalProgress = p
+          )
+          tFuture.whenComplete((res, err) => {
+            if (err != null) {
+              temporalFuturePromise.completeExceptionally(err)
+              latencyGapFuturePromise.complete(LatencyGapResult.empty)
+            } else {
+              temporalFuturePromise.complete(res)
+              val gFuture = LatencyGapScanner.buildAsync(tFuture, LatencyGapScanner.DefaultThresholdMicros)
+              gFuture.whenComplete((gRes, gErr) => {
+                if (gErr != null) {
+                  latencyGapFuturePromise.complete(LatencyGapResult.empty)
+                } else {
+                  latencyGapFuturePromise.complete(gRes)
                 }
               })
             }
-          }
-        })
+          })
 
-        val mFuture = MinimapScanner.buildAsync(
-          finalIndexer,
-          resolvedProfile,
-          (p: Double) => minimapProgress = p
-        )
-        mFuture.whenComplete((res, err) => {
-          if (err != null) {
-            minimapFuturePromise.completeExceptionally(err)
-          } else {
-            minimapFuturePromise.complete(res)
-          }
-        })
-      }
-
-      // AtomicReference guarantees immediate cross-thread publication from the background fused worker.
-      val indexerRef = new java.util.concurrent.atomic.AtomicReference[PhysicalLineIndexerImpl]()
-      var isFusedExecution: Boolean = false
-
-      def startFusedIndexing(shouldPersistCache: Boolean): (PhysicalLineIndexerImpl, CompletableFuture[TwoLevelSparseIndex]) = {
-        isFusedExecution = true
-        var initialSnapshot: TwoLevelSparseIndex = null
-        val physicalPromise = new CompletableFuture[TwoLevelSparseIndex]()
-        val fusedFuture = FusedStreamingIndexer.buildStreamingProgressive(
-          storageReader.path,
-          storageReader = storageReader,
-          onInitialChunkReady = (snapshot: TwoLevelSparseIndex) => {
-            initialSnapshot = snapshot
-          },
-          onChunkUpdate = (snapshot: TwoLevelSparseIndex, scanned: Long, total: Long, _: Long) => {
-            bytesScanned = scanned
-            if (total > 0L) {
-              val frac = scanned.toDouble / total.toDouble
-              physicalProgress = frac
-              temporalProgress = frac
-              classifierProgress = frac
-            }
-            val publishedIndexer = indexerRef.get()
-            if (snapshot != null && publishedIndexer != null) {
-              publishedIndexer.updateSparseIndex(snapshot)
-            }
-          }
-        )
-        val createdIndexer = new PhysicalLineIndexerImpl(storageReader, initialSnapshot)
-        indexerRef.set(createdIndexer)
-
-        fusedFuture.whenComplete((fusedRes, err) => {
-          if (err == null && fusedRes != null) {
-            val finalIdx = fusedRes.sparseIndex
-            createdIndexer.updateSparseIndex(finalIdx)
-            bytesScanned = storageReader.sizeBytes
-            physicalProgress = 1.0
-            temporalProgress = 1.0
-            classifierProgress = 1.0
-            physicalPromise.complete(finalIdx)
-            temporalFuturePromise.complete(fusedRes.temporalTable)
-            classifierFuturePromise.complete(new EventBoundaryClassifier(createdIndexer, fusedRes.continuationBitmap))
-            triggerMinimapAndLatencyGap(createdIndexer, CompletableFuture.completedFuture(fusedRes.temporalTable))
-            try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
-            if (shouldPersistCache) {
-              CompletableFuture.runAsync(() => {
-                PersistentIndexCache.save(storageReader.path, storageReader, finalIdx)
-                PersistentIndexCache.saveTier2(storageReader.path, storageReader, fusedRes.temporalTable, fusedRes.continuationBitmap)
-                try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
-              })
-            }
-          } else if (err != null) {
-            physicalPromise.completeExceptionally(err)
-            temporalFuturePromise.completeExceptionally(err)
-            classifierFuturePromise.completeExceptionally(err)
-            minimapFuturePromise.completeExceptionally(err)
-            latencyGapFuturePromise.complete(LatencyGapResult.empty)
-          }
-        })
-        (createdIndexer, physicalPromise)
-      }
-
-      val (indexer, physicalFuture): (PhysicalLineIndexerImpl, CompletableFuture[TwoLevelSparseIndex]) =
-        if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path) && !isLiveStream) {
-          val cachedIndexOpt = PersistentIndexCache.tryLoad(storageReader.path, storageReader)
-          if (cachedIndexOpt.isDefined) {
-            val cachedIdx = cachedIndexOpt.get
-            val createdIndexer = new PhysicalLineIndexerImpl(storageReader, cachedIdx)
-            bytesScanned = storageReader.sizeBytes
-            physicalProgress = 1.0
-
-            val cachedTier2Opt = PersistentIndexCache.tryLoadTier2(storageReader.path, storageReader, cachedIdx.totalLinesCount)
-            if (cachedTier2Opt.isDefined) {
-              val cachedTier2 = cachedTier2Opt.get
-              temporalProgress = 1.0
-              classifierProgress = 1.0
-              temporalFuturePromise.complete(cachedTier2.temporalTable)
-              classifierFuturePromise.complete(new EventBoundaryClassifier(createdIndexer, cachedTier2.continuationLinesBitmap))
-              triggerMinimapAndLatencyGap(createdIndexer, CompletableFuture.completedFuture(cachedTier2.temporalTable))
-              try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+          val cFuture = EventBoundaryClassifier.buildAsync(
+            finalIndexer,
+            (p: Double) => classifierProgress = p
+          )
+          cFuture.whenComplete((res, err) => {
+            if (err != null) {
+              classifierFuturePromise.completeExceptionally(err)
             } else {
-              triggerTier2(createdIndexer)
+              classifierFuturePromise.complete(res)
+              try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+              if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path) && !isLiveStream) {
+                tFuture.whenComplete((tRes, tErr) => {
+                  if (tErr == null && tRes != null) {
+                    CompletableFuture.runAsync(() => {
+                      PersistentIndexCache.saveTier2(storageReader.path, storageReader, tRes, res.continuationLinesBitmap)
+                      try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+                    })
+                  }
+                })
+              }
             }
-            (createdIndexer, CompletableFuture.completedFuture(cachedIdx))
-          } else {
-            startFusedIndexing(shouldPersistCache = true)
-          }
-        } else if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path)) {
-          startFusedIndexing(shouldPersistCache = false)
-        } else {
-          val idx = TwoLevelSparseIndex.build(storageReader)
-          val createdIndexer = new PhysicalLineIndexerImpl(storageReader, idx)
-          physicalProgress = 1.0
-          bytesScanned = storageReader.sizeBytes
-          triggerTier2(createdIndexer)
-          (createdIndexer, CompletableFuture.completedFuture(idx))
+          })
+
+          val mFuture = MinimapScanner.buildAsync(
+            finalIndexer,
+            resolvedProfile,
+            (p: Double) => minimapProgress = p
+          )
+          mFuture.whenComplete((res, err) => {
+            if (err != null) {
+              minimapFuturePromise.completeExceptionally(err)
+            } else {
+              minimapFuturePromise.complete(res)
+            }
+          })
         }
 
-      val durationMs: Long = (System.nanoTime() - startNanos) / 1000000L
-      val searchEngine: SimdSearchEngine = new SimdSearchEngine(storageReader, indexer, None)
-      val slicer: LogSlicer = new LogSlicer(storageReader, indexer)
+        // AtomicReference guarantees immediate cross-thread publication from the background fused worker.
+        val indexerRef = new java.util.concurrent.atomic.AtomicReference[PhysicalLineIndexerImpl]()
+        var isFusedExecution: Boolean = false
+
+        def startFusedIndexing(shouldPersistCache: Boolean): (PhysicalLineIndexerImpl, CompletableFuture[TwoLevelSparseIndex]) = {
+          isFusedExecution = true
+          var initialSnapshot: TwoLevelSparseIndex = null
+          val physicalPromise = new CompletableFuture[TwoLevelSparseIndex]()
+          val fusedFuture = FusedStreamingIndexer.buildStreamingProgressive(
+            storageReader.path,
+            storageReader = storageReader,
+            onInitialChunkReady = (snapshot: TwoLevelSparseIndex) => {
+              initialSnapshot = snapshot
+            },
+            onChunkUpdate = (snapshot: TwoLevelSparseIndex, scanned: Long, total: Long, _: Long) => {
+              bytesScanned = scanned
+              if (total > 0L) {
+                val frac = scanned.toDouble / total.toDouble
+                physicalProgress = frac
+                temporalProgress = frac
+                classifierProgress = frac
+              }
+              val publishedIndexer = indexerRef.get()
+              if (snapshot != null && publishedIndexer != null) {
+                publishedIndexer.updateSparseIndex(snapshot)
+              }
+            }
+          )
+          val createdIndexer = new PhysicalLineIndexerImpl(storageReader, initialSnapshot)
+          indexerRef.set(createdIndexer)
+
+          fusedFuture.whenComplete((fusedRes, err) => {
+            if (err == null && fusedRes != null) {
+              val finalIdx = fusedRes.sparseIndex
+              createdIndexer.updateSparseIndex(finalIdx)
+              bytesScanned = storageReader.sizeBytes
+              physicalProgress = 1.0
+              temporalProgress = 1.0
+              classifierProgress = 1.0
+              physicalPromise.complete(finalIdx)
+              temporalFuturePromise.complete(fusedRes.temporalTable)
+              classifierFuturePromise.complete(new EventBoundaryClassifier(createdIndexer, fusedRes.continuationBitmap))
+              triggerMinimapAndLatencyGap(createdIndexer, CompletableFuture.completedFuture(fusedRes.temporalTable))
+              try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+              if (shouldPersistCache) {
+                CompletableFuture.runAsync(() => {
+                  PersistentIndexCache.save(storageReader.path, storageReader, finalIdx)
+                  PersistentIndexCache.saveTier2(storageReader.path, storageReader, fusedRes.temporalTable, fusedRes.continuationBitmap)
+                  try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+                })
+              }
+            } else if (err != null) {
+              physicalPromise.completeExceptionally(err)
+              temporalFuturePromise.completeExceptionally(err)
+              classifierFuturePromise.completeExceptionally(err)
+              minimapFuturePromise.completeExceptionally(err)
+              latencyGapFuturePromise.complete(LatencyGapResult.empty)
+            }
+          })
+          (createdIndexer, physicalPromise)
+        }
+
+        val (indexer, physicalFuture): (PhysicalLineIndexerImpl, CompletableFuture[TwoLevelSparseIndex]) =
+          if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path) && !isLiveStream) {
+            val cachedIndexOpt = PersistentIndexCache.tryLoad(storageReader.path, storageReader)
+            if (cachedIndexOpt.isDefined) {
+              val cachedIdx = cachedIndexOpt.get
+              val createdIndexer = new PhysicalLineIndexerImpl(storageReader, cachedIdx)
+              bytesScanned = storageReader.sizeBytes
+              physicalProgress = 1.0
+
+              val cachedTier2Opt = PersistentIndexCache.tryLoadTier2(storageReader.path, storageReader, cachedIdx.totalLinesCount)
+              if (cachedTier2Opt.isDefined) {
+                val cachedTier2 = cachedTier2Opt.get
+                temporalProgress = 1.0
+                classifierProgress = 1.0
+                temporalFuturePromise.complete(cachedTier2.temporalTable)
+                classifierFuturePromise.complete(new EventBoundaryClassifier(createdIndexer, cachedTier2.continuationLinesBitmap))
+                triggerMinimapAndLatencyGap(createdIndexer, CompletableFuture.completedFuture(cachedTier2.temporalTable))
+                try { storageReader.trimWorkingSet() } catch { case _: Throwable => () }
+              } else {
+                triggerTier2(createdIndexer)
+              }
+              (createdIndexer, CompletableFuture.completedFuture(cachedIdx))
+            } else {
+              startFusedIndexing(shouldPersistCache = true)
+            }
+          } else if (storageReader.path != null && java.nio.file.Files.exists(storageReader.path)) {
+            startFusedIndexing(shouldPersistCache = false)
+          } else {
+            val idx = TwoLevelSparseIndex.build(storageReader)
+            val createdIndexer = new PhysicalLineIndexerImpl(storageReader, idx)
+            physicalProgress = 1.0
+            bytesScanned = storageReader.sizeBytes
+            triggerTier2(createdIndexer)
+            (createdIndexer, CompletableFuture.completedFuture(idx))
+          }
+
+        val durationMs: Long = (System.nanoTime() - startNanos) / 1000000L
+        val searchEngine: SimdSearchEngine = new SimdSearchEngine(storageReader, indexer, None)
+        val slicer: LogSlicer = new LogSlicer(storageReader, indexer)
 
         val session = new LogSession(
           path,

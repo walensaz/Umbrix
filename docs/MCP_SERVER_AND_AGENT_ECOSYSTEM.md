@@ -16,6 +16,9 @@
   - [3.6 list_issue_templates](#36-list_issue_templates)
   - [3.7 get_issue_template](#37-get_issue_template)
   - [3.8 run_issue_template](#38-run_issue_template)
+  - [3.9 get_issue_template_schema](#39-get_issue_template_schema)
+  - [3.10 save_issue_template](#310-save_issue_template)
+  - [3.11 delete_issue_template](#311-delete_issue_template)
 - [4. End-to-End Agent Interaction Trace](#4-end-to-end-agent-interaction-trace)
 
 ---
@@ -340,6 +343,48 @@ Returns the full portable JSON specification of a diagnostic issue template, inc
 
 ---
 
+### 3.9 `get_issue_template_schema`
+Returns the canonical AI Skill prompt, JSON schema, RE2 constraints, and worked examples for authoring v2 diagnostic templates (`match`, `process_filter`, `aggregate`, `execution`). Also available as a standalone copy-paste guide in [AI_TEMPLATE_AUTHORING_SKILL.md](AI_TEMPLATE_AUTHORING_SKILL.md) and inside Umbrix's **Diagnostic Issue Templates → ✨ AI Skill Prompt** panel. Works with or without an active log session.
+
+---
+
+### 3.10 `save_issue_template`
+Validates the provided JSON schema and RE2 regex safety (rejecting non-RE2 constructs such as lookahead/backreferences) and persists the template into `~/.umbrix/templates/<id>.json`. Works with or without an active log session.
+
+```json
+{
+  "name": "save_issue_template",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_json": { "type": "string", "description": "Complete portable JSON definition" },
+      "overwrite": { "type": "boolean", "default": true }
+    },
+    "required": ["template_json"]
+  }
+}
+```
+
+---
+
+### 3.11 `delete_issue_template`
+Deletes a user-saved diagnostic issue template by ID (built-in presets are protected). Works with or without an active log session.
+
+```json
+{
+  "name": "delete_issue_template",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_id": { "type": "string", "description": "User template ID to delete" }
+    },
+    "required": ["template_id"]
+  }
+}
+```
+
+---
+
 ### 3.8 `run_issue_template`
 Executes all checks in a named diagnostic template against the active `LogSession` using off-heap SIMD/RE2J search and returns a DLP-sanitized triage report with flagged rules, hit counts, sample matching lines, and remediation hints.
 
@@ -359,6 +404,48 @@ Executes all checks in a named diagnostic template against the active `LogSessio
         "default": 5,
         "description": "Maximum sample hit lines per flagged rule (0-25)"
       }
+    },
+    "required": ["template_id"]
+  }
+}
+```
+
+---
+
+### 3.9 `get_issue_template_schema`
+Returns the canonical AI Skill prompt, JSON schema, RE2 constraints, and worked examples for authoring v2 diagnostic templates (`match`, `process_filter`, `aggregate`, `execution`). Also available as a standalone copy-paste guide in [AI_TEMPLATE_AUTHORING_SKILL.md](AI_TEMPLATE_AUTHORING_SKILL.md) and inside Umbrix's **Diagnostic Issue Templates → ✨ AI Skill Prompt** panel. Works with or without an active log session.
+
+---
+
+### 3.10 `save_issue_template`
+Validates the provided JSON schema and RE2 regex safety (rejecting non-RE2 constructs such as lookahead/backreferences) and persists the template into `~/.umbrix/templates/<id>.json`. Works with or without an active log session.
+
+```json
+{
+  "name": "save_issue_template",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_json": { "type": "string", "description": "Complete portable JSON definition" },
+      "overwrite": { "type": "boolean", "default": true }
+    },
+    "required": ["template_json"]
+  }
+}
+```
+
+---
+
+### 3.11 `delete_issue_template`
+Deletes a user-saved diagnostic issue template by ID (built-in presets are protected). Works with or without an active log session.
+
+```json
+{
+  "name": "delete_issue_template",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template_id": { "type": "string", "description": "User template ID to delete" }
     },
     "required": ["template_id"]
   }

@@ -442,7 +442,7 @@ object EventBoundaryClassifier {
         } else {
           segment.asSlice(offset, sliceLen)
         }
-        TemporalCheckpointTable.tryParseTimestamp(lineSlice, detectedFormat).isDefined
+        TemporalCheckpointBuilder.tryParseAnchoredHeaderTimestamp(lineSlice, detectedFormat).isDefined
       }
     }
   }

@@ -106,4 +106,65 @@ class LogSessionTemporalApiTest extends FunSuite {
       session.close()
     }
   }
+
+  test("seekLineRangeBounds refines exact line boundaries on single-day and multi-day logs without pulling earlier days") {
+    val sb = new StringBuilder()
+    // Day 1: lines 0..99 (2026-10-10 08:00:00 .. 08:01:39)
+    var i = 0
+    while (i < 100) {
+      val min = i / 60
+      val sec = i % 60
+      sb.append(f"2026-10-10 08:$min%02d:$sec%02d.000 [INFO] Day1 line $i\n")
+      i += 1
+    }
+    // Day 2: lines 100..299 (2026-10-11 10:00:00 .. 10:03:19) with multi-line continuations on line 150
+    var j = 0
+    while (j < 200) {
+      val min = j / 60
+      val sec = j % 60
+      sb.append(f"2026-10-11 10:$min%02d:$sec%02d.000 [INFO] Day2 line $j\n")
+      if (j == 50) {
+        sb.append("  continuation detail line 1 for j=50\n")
+        sb.append("  continuation detail line 2 for j=50\n")
+      }
+      j += 1
+    }
+    // Day 3: lines 302..351 (2026-10-12 12:00:00 .. 12:00:49)
+    var k = 0
+    while (k < 50) {
+      sb.append(f"2026-10-12 12:00:$k%02d.000 [INFO] Day3 line $k\n")
+      k += 1
+    }
+
+    val tempFile = Files.createTempFile("umbrix-multiday-exact-", ".log").toFile
+    tempFile.deleteOnExit()
+    Files.writeString(tempFile.toPath, sb.toString, StandardCharsets.UTF_8)
+
+    val session = LogSession.open(tempFile.toPath)
+    try {
+      // Wait for Tier 2 temporal index to finish
+      var waited = 0
+      while (!session.isTemporalIndexComplete && waited < 50) {
+        Thread.sleep(20)
+        waited += 1
+      }
+      assertEquals(session.isTemporalIndexComplete, true)
+
+      val day2StartMicros = java.time.Instant.parse("2026-10-11T10:00:20Z").toEpochMilli * 1000L
+      val day2EndMicros = java.time.Instant.parse("2026-10-11T10:00:50Z").toEpochMilli * 1000L
+
+      val bounds = session.seekLineRangeBounds(day2StartMicros, day2EndMicros)
+      val firstLineText = session.getLineText(LineIndex(bounds(0)), 256)
+      val lastLineText = session.getLineText(LineIndex(bounds(1)), 256)
+
+      // Must start exactly at Day 2 10:00:20 (zero Day 1 lines or earlier Day 2 lines)
+      assert(firstLineText.startsWith("2026-10-11 10:00:20.000"), s"Unexpected start line: $firstLineText")
+      // Must include trailing continuation lines of the j=50 event (10:00:50) and stop before 10:00:51
+      assert(lastLineText.contains("continuation detail line 2 for j=50"), s"Unexpected end line: $lastLineText")
+      val nextAfterEnd = session.getLineText(LineIndex(bounds(1) + 1L), 256)
+      assert(nextAfterEnd.startsWith("2026-10-11 10:00:51.000"), s"Expected 10:00:51 right after end, got: $nextAfterEnd")
+    } finally {
+      session.close()
+    }
+  }
 }
