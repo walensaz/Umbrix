@@ -9,7 +9,7 @@ set -euo pipefail
 #   curl -fsSL https://raw.githubusercontent.com/walensaz/Umbrix/master/install.sh | bash
 #
 # Optional environment variables:
-#   UMBRIX_VERSION      Pin a specific release tag/version (e.g. v1.1.0 or 1.1.0)
+#   UMBRIX_VERSION      Pin a specific release tag/version (e.g. v1.2.0 or 1.2.0)
 #   UMBRIX_INSTALL_DIR  Override install directory (default: /Applications)
 #   UMBRIX_NO_CLI       Set to 1 to skip installing the `umbrix` CLI wrapper
 
@@ -83,7 +83,7 @@ if [ -n "${UMBRIX_VERSION:-}" ]; then
   [[ "$TAG" == v* ]] || TAG="v${TAG}"
 else
   info "Checking latest Umbrix release..."
-  TAG="$(resolve_latest_tag)" || error "Could not determine the latest release from github.com/${REPO}. Set UMBRIX_VERSION=v1.1.0 and retry."
+  TAG="$(resolve_latest_tag)" || error "Could not determine the latest release from github.com/${REPO}. Set UMBRIX_VERSION=v1.2.0 and retry."
 fi
 
 VERSION="${TAG#v}"

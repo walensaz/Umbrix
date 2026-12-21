@@ -100,7 +100,7 @@ Every dependency is evaluated against three non-negotiable criteria:
 | **Core Language** | **Scala 3 (Zinc Compiler)** | 3.3.8 LTS (`scala3-library_3`) | Zero-boxing opaque types and Panama FFM interop on JDK 25. |
 | **UI Language** | **Kotlin JVM & Compose Desktop** | Kotlin 2.1.10 / Compose 1.7.3 | JetBrains Compose Desktop multiplatform runtime and Skiko hardware acceleration. |
 | **Component Kit** | **JetBrains Jewel** | 0.27.0 (`jewel-int-ui-standalone-242`) | Matches IntelliJ IDEA "New UI" dark styling. |
-| **Fat JAR Packaging**| **GradleUp Shadow Plugin** | 8.3.6 (`com.gradleup.shadow`) | Packages standalone all-in-one executable JAR (`umbrix-1.1.0-all.jar`). |
+| **Fat JAR Packaging**| **GradleUp Shadow Plugin** | 8.3.6 (`com.gradleup.shadow`) | Packages standalone all-in-one executable JAR (`umbrix-1.2.0-all.jar`). |
 | **Runtime Stripping** | **JDK `jlink` Tool** | Azul JDK 25 | Strips standard 380MB JRE to 85.3 MB modular runtime while retaining Vector API and FFM. |
 | **Native Packaging** | **JDK `jpackage` Tool** | Azul JDK 25 | Builds native OS bundles (`app-image`, DMG, MSI) with custom dock icons and file associations. |
 | **Windows Installer** | **Inno Setup / WiX Toolset** | Inno Setup 6 / WiX 5.0 | Generates zero-admin portable ZIPs and wizard installers (`installer.iss`) with context menu scripts. |

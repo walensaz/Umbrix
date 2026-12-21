@@ -1,7 +1,7 @@
 # Umbrix Plugin Design & Development Guide
 
 > **Target Platform:** JDK 25 LTS (Azul Zulu 25.0.4.1+) | Scala 3.3.8 | Kotlin 2.1.10 + Compose Desktop 1.7.3 (Jewel/Skia)  
-> **Published Artifacts:** `umbrix:umbrix-plugin-api:1.1.0` (Core SPI) & `umbrix:umbrix-plugin-ui-api:1.1.0` (UI SPI)
+> **Published Artifacts:** `umbrix:umbrix-plugin-api:1.2.0` (Core SPI) & `umbrix:umbrix-plugin-ui-api:1.2.0` (UI SPI)
 
 ---
 
@@ -72,8 +72,8 @@ The SDK is split into two modules published to Maven Local (`mavenLocal()`):
 
 | Module | Language | Purpose | Maven Coordinate |
 | :--- | :--- | :--- | :--- |
-| **`:umbrix-plugin-api`** | Scala 3 / Java | Pure headless SPI: manifests, formats, SIMD, decorators, query AST, actions, MCP tools, config. | `umbrix:umbrix-plugin-api:1.1.0` |
-| **`:umbrix-plugin-ui-api`** | Kotlin / Compose | Desktop UI SPI: `ComposeDockView`, `ComposePluginSettingsPanel`, theme tokens. | `umbrix:umbrix-plugin-ui-api:1.1.0` |
+| **`:umbrix-plugin-api`** | Scala 3 / Java | Pure headless SPI: manifests, formats, SIMD, decorators, query AST, actions, MCP tools, config. | `umbrix:umbrix-plugin-api:1.2.0` |
+| **`:umbrix-plugin-ui-api`** | Kotlin / Compose | Desktop UI SPI: `ComposeDockView`, `ComposePluginSettingsPanel`, theme tokens. | `umbrix:umbrix-plugin-ui-api:1.2.0` |
 
 ### Gradle Build Configuration (`build.gradle.kts`)
 
@@ -90,10 +90,10 @@ repositories {
 
 dependencies {
     // Pure headless plugin:
-    compileOnly("umbrix:umbrix-plugin-api:1.1.0")
+    compileOnly("umbrix:umbrix-plugin-api:1.2.0")
 
     // UI-enabled plugin (Compose Desktop / Skia):
-    compileOnly("umbrix:umbrix-plugin-ui-api:1.1.0")
+    compileOnly("umbrix:umbrix-plugin-ui-api:1.2.0")
 
     // Shared host dependencies (Provided at runtime by Umbrix Host - DO NOT SHADOW):
     compileOnly("org.roaringbitmap:RoaringBitmap:1.3.0")

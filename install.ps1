@@ -13,7 +13,7 @@
 
 .NOTES
     Optional environment variables:
-      UMBRIX_VERSION      Pin a specific release tag/version (e.g. v1.1.0 or 1.1.0)
+      UMBRIX_VERSION      Pin a specific release tag/version (e.g. v1.2.0 or 1.2.0)
       UMBRIX_INSTALL_DIR  Override install directory (default: %LOCALAPPDATA%\Programs\Umbrix)
       UMBRIX_NO_PATH      Set to 1 to skip adding Umbrix to the user PATH
 #>
@@ -59,7 +59,7 @@ function Resolve-LatestTag([string]$Repository) {
         return $release.tag_name
     }
 
-    throw "Could not determine the latest release from github.com/$Repository. Set `$env:UMBRIX_VERSION = 'v1.1.0' and retry."
+    throw "Could not determine the latest release from github.com/$Repository. Set `$env:UMBRIX_VERSION = 'v1.2.0' and retry."
 }
 
 # 1. Check if Umbrix is currently running

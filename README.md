@@ -91,7 +91,7 @@ Installs `Umbrix.app` to `/Applications`, clears the macOS Gatekeeper quarantine
 curl -fsSL https://raw.githubusercontent.com/walensaz/Umbrix/master/install.sh | bash
 ```
 
-*(Override the destination or version with `UMBRIX_INSTALL_DIR="$HOME/Applications"` or `UMBRIX_VERSION=v1.1.0`; inspect [`install.sh`](install.sh) before running.)*
+*(Override the destination or version with `UMBRIX_INSTALL_DIR="$HOME/Applications"` or `UMBRIX_VERSION=v1.2.0`; inspect [`install.sh`](install.sh) before running.)*
 
 #### Windows (x64 — PowerShell)
 Installs Umbrix to `%LOCALAPPDATA%\Programs\Umbrix` (no admin required), unblocks the archive, adds a Start Menu shortcut, and adds `Umbrix` to your user `PATH`:
@@ -100,16 +100,16 @@ Installs Umbrix to `%LOCALAPPDATA%\Programs\Umbrix` (no admin required), unblock
 irm https://raw.githubusercontent.com/walensaz/Umbrix/master/install.ps1 | iex
 ```
 
-*(Override the destination or version with `$env:UMBRIX_INSTALL_DIR` or `$env:UMBRIX_VERSION = "v1.1.0"`; inspect [`install.ps1`](install.ps1) before running.)*
+*(Override the destination or version with `$env:UMBRIX_INSTALL_DIR` or `$env:UMBRIX_VERSION = "v1.2.0"`; inspect [`install.ps1`](install.ps1) before running.)*
 
-### Pre-Built Downloads (`v1.1.0`)
+### Pre-Built Downloads (`v1.2.0`)
 
 | Platform | Format | Download |
 | :--- | :--- | :--- |
-| **Windows (x64)** | Portable ZIP | [`Umbrix-1.1.0-windows-x64-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0-windows-x64-portable.zip) |
-| **Windows (x64)** | MSI Installer | [`Umbrix-1.1.0.msi`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0.msi) |
-| **macOS (Apple Silicon)** | DMG Image | [`Umbrix-1.1.0.dmg`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0.dmg) |
-| **macOS (Apple Silicon)** | Portable ZIP | [`Umbrix-1.1.0-macos-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.1.0-macos-portable.zip) |
+| **Windows (x64)** | Portable ZIP | [`Umbrix-1.2.0-windows-x64-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.2.0-windows-x64-portable.zip) |
+| **Windows (x64)** | MSI Installer | [`Umbrix-1.2.0.msi`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.2.0.msi) |
+| **macOS (Apple Silicon)** | DMG Image | [`Umbrix-1.2.0.dmg`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.2.0.dmg) |
+| **macOS (Apple Silicon)** | Portable ZIP | [`Umbrix-1.2.0-macos-portable.zip`](https://github.com/walensaz/Umbrix/releases/latest/download/Umbrix-1.2.0-macos-portable.zip) |
 
 All releases and checksums are on the [GitHub Releases Page](https://github.com/walensaz/Umbrix/releases).
 
@@ -118,13 +118,13 @@ All releases and checksums are on the [GitHub Releases Page](https://github.com/
 Release binaries are **not code-signed yet** (Authenticode / Apple Developer ID signing is not configured for early builds), so your OS will show an unrecognized-app warning on first launch:
 
 #### Windows (SmartScreen)
-1. Download `Umbrix-1.1.0-windows-x64-portable.zip` (or `.msi`) and extract it.
-2. *(Optional)* Right-click the downloaded `.zip`/`.msi` $\to$ **Properties** $\to$ check **Unblock** $\to$ **Apply** before extracting (or run `Unblock-File .\Umbrix-1.1.0-windows-x64-portable.zip` in PowerShell).
+1. Download `Umbrix-1.2.0-windows-x64-portable.zip` (or `.msi`) and extract it.
+2. *(Optional)* Right-click the downloaded `.zip`/`.msi` $\to$ **Properties** $\to$ check **Unblock** $\to$ **Apply** before extracting (or run `Unblock-File .\Umbrix-1.2.0-windows-x64-portable.zip` in PowerShell).
 3. If Windows Defender SmartScreen says *"Windows protected your PC"*, click **More info** $\to$ **Run anyway**.
 4. *(Optional)* Run `register-open-with.bat` to add **"Open with Umbrix"** to the Explorer right-click menu (writes to `HKCU`, no admin rights needed).
 
 #### macOS (Gatekeeper)
-1. Open `Umbrix-1.1.0.dmg` and drag `Umbrix.app` to `/Applications` (or extract `Umbrix-1.1.0-macos-portable.zip`).
+1. Open `Umbrix-1.2.0.dmg` and drag `Umbrix.app` to `/Applications` (or extract `Umbrix-1.2.0-macos-portable.zip`).
 2. On first launch, macOS blocks unsigned `.app` bundles opened from Finder. Use any of these options:
    - **Run directly from Terminal** (skips Finder's Gatekeeper check, and lets you pass a file directly):
      ```bash
