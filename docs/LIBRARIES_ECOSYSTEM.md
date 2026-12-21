@@ -98,7 +98,7 @@ Every dependency is evaluated against three non-negotiable criteria:
 | **Gradle Daemon JDK** | **Azul OpenJDK 21 LTS** | 21.0.5+ | Optional daemon runtime if needed by local Gradle 8.12 scripts while compiling via Java Toolchain 25. |
 | **Build Tool** | **Gradle Wrapper (Kotlin DSL)** | 8.12 (`gradlew.bat` / `./gradlew`) | Multi-project setup bridging Scala 3 Zinc compiler, Kotlin Compose Desktop, and Jewel. |
 | **Core Language** | **Scala 3 (Zinc Compiler)** | 3.3.8 LTS (`scala3-library_3`) | Zero-boxing opaque types and Panama FFM interop on JDK 25. |
-| **UI Language** | **Kotlin JVM & Compose Desktop** | Kotlin 2.1.10 / Compose 1.7.3 | JetBrains Compose Desktop multiplatform runtime and Skiko hardware acceleration. |
+| **UI Language** | **Kotlin JVM & Compose Desktop** | Kotlin 2.1.10 / Compose 1.8.2 | JetBrains Compose Desktop multiplatform runtime and Skiko hardware acceleration. |
 | **Component Kit** | **JetBrains Jewel** | 0.27.0 (`jewel-int-ui-standalone-242`) | Matches IntelliJ IDEA "New UI" dark styling. |
 | **Fat JAR Packaging**| **GradleUp Shadow Plugin** | 8.3.6 (`com.gradleup.shadow`) | Packages standalone all-in-one executable JAR (`umbrix-1.2.0-all.jar`). |
 | **Runtime Stripping** | **JDK `jlink` Tool** | Azul JDK 25 | Strips standard 380MB JRE to 85.3 MB modular runtime while retaining Vector API and FFM. |

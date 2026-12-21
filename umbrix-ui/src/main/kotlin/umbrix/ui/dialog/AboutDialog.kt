@@ -168,7 +168,7 @@ fun AboutDialog(
                 AboutInfoRow("Version", currentVersion)
                 AboutInfoRow("Target Runtime", "Azul OpenJDK $javaVersion")
                 AboutInfoRow("Operating System", "$osName ($osArch)")
-                AboutInfoRow("Core Engine", "Scala 3.3.8 LTS + Kotlin Compose 1.7.3")
+                AboutInfoRow("Core Engine", "Scala 3.3.8 LTS + Kotlin Compose 1.8.2")
                 AboutInfoRow(
                     label = "SIMD Vector Width",
                     value = if (simdByteWidth > 0) "${simdByteWidth * 8}-bit (${simdByteWidth}B AVX/NEON)" else "Scalar Fallback"

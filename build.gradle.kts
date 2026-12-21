@@ -64,7 +64,7 @@ subprojects {
     plugins.withId("org.jetbrains.kotlin.jvm") {
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
             compilerOptions {
-                // Item 6.2: Align Kotlin bytecode to JVM 21 for Compose Desktop 1.7.3 & Skiko native compatibility
+                // Item 6.2: Align Kotlin bytecode to JVM 21 for Compose Desktop 1.8.2 & Skiko native compatibility
                 // while compiling under the JDK 25 toolchain.
                 jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
                 freeCompilerArgs.addAll(

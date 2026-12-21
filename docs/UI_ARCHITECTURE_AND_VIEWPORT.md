@@ -37,7 +37,7 @@
 
 ## 1. Architectural Topology & Component Hierarchy
 
-The `:umbrix-ui` subsystem is built with **Kotlin Multiplatform (Desktop)**, **JetBrains Compose Desktop 1.7.3**, **JetBrains Jewel 0.27 (IntelliJ New UI)**, and hardware-accelerated **Skiko/Skia** rendering (DirectX 12 / Metal / Vulkan).
+The `:umbrix-ui` subsystem is built with **Kotlin Multiplatform (Desktop)**, **JetBrains Compose Desktop 1.8.2**, **JetBrains Jewel 0.27 (IntelliJ New UI)**, and hardware-accelerated **Skiko/Skia** rendering (DirectX 12 / Metal / Vulkan).
 
 To uphold the zero-God-object invariant, the presentation tier is decomposed into fine-grained, single-responsibility components:
 

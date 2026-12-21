@@ -1,6 +1,6 @@
 # Umbrix Plugin Design & Development Guide
 
-> **Target Platform:** JDK 25 LTS (Azul Zulu 25.0.4.1+) | Scala 3.3.8 | Kotlin 2.1.10 + Compose Desktop 1.7.3 (Jewel/Skia)  
+> **Target Platform:** JDK 25 LTS (Azul Zulu 25.0.4.1+) | Scala 3.3.8 | Kotlin 2.1.10 + Compose Desktop 1.8.2 (Jewel/Skia)  
 > **Published Artifacts:** `umbrix:umbrix-plugin-api:1.2.0` (Core SPI) & `umbrix:umbrix-plugin-ui-api:1.2.0` (UI SPI)
 
 ---
