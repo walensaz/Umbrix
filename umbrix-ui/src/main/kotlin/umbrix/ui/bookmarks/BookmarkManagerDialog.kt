@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -271,7 +270,7 @@ private fun BookmarkRowCard(
             ) {
                 Text(
                     text = bookmark.lineSnippet.take(200) + if (bookmark.lineSnippet.length > 200) "..." else "",
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = UmbrixTheme.editorFontFamily,
                     fontSize = 11.sp,
                     color = UmbrixTheme.colors.textSecondary,
                     maxLines = 3,

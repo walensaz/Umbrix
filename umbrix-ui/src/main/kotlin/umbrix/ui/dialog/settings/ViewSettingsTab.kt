@@ -38,6 +38,8 @@ fun ViewSettingsTab(
     onShowLineNumbersChange: (Boolean) -> Unit,
     showWhitespaceChars: Boolean,
     onShowWhitespaceCharsChange: (Boolean) -> Unit,
+    statusBarShowAnomalies: Boolean,
+    onStatusBarShowAnomaliesChange: (Boolean) -> Unit,
     statusBarShowPosition: Boolean,
     onStatusBarShowPositionChange: (Boolean) -> Unit,
     statusBarShowDocumentStats: Boolean,
@@ -184,6 +186,22 @@ fun ViewSettingsTab(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onStatusBarShowAnomaliesChange(!statusBarShowAnomalies) }
+            ) {
+                Checkbox(
+                    checked = statusBarShowAnomalies,
+                    onCheckedChange = onStatusBarShowAnomaliesChange
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Show Anomaly Navigation Pill (F4 / Shift+F4)",
+                    fontSize = 12.sp,
+                    color = UmbrixTheme.colors.textPrimary
+                )
+            }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable { onStatusBarShowPositionChange(!statusBarShowPosition) }

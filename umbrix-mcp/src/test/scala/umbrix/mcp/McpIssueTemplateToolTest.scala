@@ -10,20 +10,29 @@ import umbrix.mcp.tools.ForensicToolRegistry
 class McpIssueTemplateToolTest extends FunSuite {
 
   test("list_issue_templates and get_issue_template work even without an active log session") {
-    val registry = new ForensicToolRegistry(() => None)
+    val tempUserDir = Files.createTempDirectory("umbrix-mcp-list-tpl-")
+    umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+    try {
+      val registry = new ForensicToolRegistry(() => None)
 
-    val listRes = registry.executeTool("list_issue_templates", Map("tag" -> "jvm"))
-    assert(!listRes.isError)
-    val listText = listRes.content.get.head.text
-    assert(listText.contains("jvm-oom-gc-triage"))
+      val listRes = registry.executeTool("list_issue_templates", Map("tag" -> "jvm"))
+      assert(!listRes.isError)
+      val listText = listRes.content.get.head.text
+      assert(listText.contains("jvm-oom-gc-triage"))
 
-    val getRes = registry.executeTool("get_issue_template", Map("template_id" -> "jvm-oom-gc-triage"))
-    assert(!getRes.isError)
-    val jsonText = getRes.content.get.head.text
-    assert(jsonText.contains("OutOfMemoryError"))
+      val getRes = registry.executeTool("get_issue_template", Map("template_id" -> "jvm-oom-gc-triage"))
+      assert(!getRes.isError)
+      val jsonText = getRes.content.get.head.text
+      assert(jsonText.contains("OutOfMemoryError"))
+    } finally {
+      umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteDirectory(tempUserDir.toFile)
+    }
   }
 
   test("run_issue_template executes triage checks against the active LogSession") {
+    val tempUserDir = Files.createTempDirectory("umbrix-mcp-run-tpl-")
+    umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
     val logText =
       """2026-09-22 10:00:00 INFO Service booted
         |2026-09-22 10:00:01 ERROR java.net.SocketTimeoutException: Read timed out
@@ -50,6 +59,8 @@ class McpIssueTemplateToolTest extends FunSuite {
       assert(reportText.contains("L3:"))
     } finally {
       session.close()
+      umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteDirectory(tempUserDir.toFile)
     }
   }
 
@@ -106,10 +117,23 @@ class McpIssueTemplateToolTest extends FunSuite {
       val delRes = registry.executeTool("delete_issue_template", Map("template_id" -> "ai-created-order-check"))
       assert(!delRes.isError)
       assert(registry.executeTool("get_issue_template", Map("template_id" -> "ai-created-order-check")).isError)
+
+      val delStarterRes = registry.executeTool("delete_issue_template", Map("template_id" -> "http-5xx-auth-triage"))
+      assert(!delStarterRes.isError)
+      assert(registry.executeTool("get_issue_template", Map("template_id" -> "http-5xx-auth-triage")).isError)
     } finally {
       umbrix.core.templates.DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
-      tempUserDir.toFile.listFiles().foreach(_.delete())
-      tempUserDir.toFile.delete()
+      deleteDirectory(tempUserDir.toFile)
     }
+  }
+
+  private def deleteDirectory(file: File): Unit = {
+    if (file.isDirectory) {
+      val children = file.listFiles()
+      if (children != null) {
+        children.foreach(deleteDirectory)
+      }
+    }
+    file.delete()
   }
 }

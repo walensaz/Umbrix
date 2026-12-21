@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,7 +110,7 @@ fun UpdateAvailableDialog(
                     Text(
                         text = "Installed: v${releaseInfo.currentVersion()}  →  Latest: v${releaseInfo.latestVersion()}$dateSuffix",
                         fontSize = 11.5.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = UmbrixTheme.editorFontFamily,
                         color = colors.textSecondary
                     )
                 }

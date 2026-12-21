@@ -324,4 +324,5 @@ interface UmbrixThemeSpec {
     val scrubberTickSevereGap: Color get() = latencyGapRed
     val textEmptyStateTitle: Color get() = textSubtle
     val textEmptyStateSubtitle: Color get() = textFaint
+    val textTooltip: Color get() = if (isDark) textPrimary else Color(0xFFFFFFFF)
 }

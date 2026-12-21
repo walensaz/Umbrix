@@ -46,8 +46,8 @@ object GitHubLightTheme : UmbrixThemeSpec {
 
     // Row Selection & Search
     override val rowSelected: Color = Color(0x200969DA)
-    override val rowActiveMatch: Color = Color(0x280969DA)
-    override val rowMatch: Color = Color(0x100969DA)
+    override val rowActiveMatch: Color = Color(0x440969DA)
+    override val rowMatch: Color = Color(0x1F0969DA)
     override val rowFilteredMatch: Color = Color(0x0C218BFF)
     override val searchHighlightActive: Color = Color(0xFFFFDF5D)
     override val searchHighlightInactive: Color = Color(0x80FFF8C5)

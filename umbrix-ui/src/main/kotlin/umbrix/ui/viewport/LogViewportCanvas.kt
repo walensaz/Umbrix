@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.jewel.ui.component.Text
@@ -92,7 +94,11 @@ fun LogViewportCanvas(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
+    val outerDensity = LocalDensity.current
+    // Keep editor viewport metrics, row heights, gutter widths, and selection math independent of UI fontScale.
+    val editorDensity = remember(outerDensity.density) {
+        Density(density = outerDensity.density, fontScale = 1f)
+    }
     val colors = UmbrixTheme.colors
     val fonts = UmbrixFonts.current
 
@@ -105,7 +111,9 @@ fun LogViewportCanvas(
         EditorTypography.resolveFontFeatureSettings(fonts.enableLigatures)
     }
 
-    BoxWithConstraints(modifier = modifier) {
+    CompositionLocalProvider(LocalDensity provides editorDensity) {
+        val density = LocalDensity.current
+        BoxWithConstraints(modifier = modifier) {
         val canvasMaxWidth = maxWidth
         val session = tab?.session
         val searchResult = tab?.searchResult
@@ -236,11 +244,12 @@ fun LogViewportCanvas(
         } else {
             val horizontalScrollState = rememberScrollState()
             val viewportFocusRequester = remember { FocusRequester() }
-            val onFocusViewport = remember(viewportFocusRequester) {
+            val onFocusViewport: () -> Unit = remember(viewportFocusRequester) {
                 {
                     try {
                         viewportFocusRequester.requestFocus()
                     } catch (_: Throwable) {}
+                    Unit
                 }
             }
             val isFullWrap by remember { derivedStateOf { SettingsManager.currentSettings.viewportMode == ViewportLayoutMode.FULL_WRAP } }
@@ -548,6 +557,7 @@ fun LogViewportCanvas(
                 )
             }
         }
+    }
     }
 
     val activeTab = tab

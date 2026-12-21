@@ -1,19 +1,27 @@
 package umbrix.ui.dialog.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +33,7 @@ import org.jetbrains.jewel.ui.component.RadioButton
 import org.jetbrains.jewel.ui.component.Text
 import umbrix.ui.theme.ThemeRegistry
 import umbrix.ui.theme.UmbrixTheme
+import umbrix.ui.theme.UmbrixThemeSpec
 
 /**
  * Settings tab: Theme selection presets and Minimap configuration.
@@ -40,6 +49,8 @@ fun AppearanceSettingsTab(
     isSearchHighlightingEnabled: Boolean,
     onSearchHighlightingEnabledChange: (Boolean) -> Unit
 ) {
+    val resolvedThemeName = ThemeRegistry.resolveCanonicalName(themeName)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -78,24 +89,11 @@ fun AppearanceSettingsTab(
                         color = UmbrixTheme.colors.textMuted
                     )
                     for (preset in ThemeRegistry.darkThemes()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onThemeNameChange(preset.name) }
-                                .padding(vertical = 3.dp)
-                        ) {
-                            RadioButton(
-                                selected = (themeName == preset.name),
-                                onClick = { onThemeNameChange(preset.name) }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = preset.displayName,
-                                fontSize = 12.sp,
-                                color = if (themeName == preset.name) UmbrixTheme.colors.textPrimary else UmbrixTheme.colors.textSecondary
-                            )
-                        }
+                        ThemePresetOptionRow(
+                            preset = preset,
+                            isSelected = (resolvedThemeName == preset.name),
+                            onSelect = { onThemeNameChange(preset.name) }
+                        )
                     }
                 }
 
@@ -111,24 +109,11 @@ fun AppearanceSettingsTab(
                         color = UmbrixTheme.colors.textMuted
                     )
                     for (preset in ThemeRegistry.lightThemes()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onThemeNameChange(preset.name) }
-                                .padding(vertical = 3.dp)
-                        ) {
-                            RadioButton(
-                                selected = (themeName == preset.name),
-                                onClick = { onThemeNameChange(preset.name) }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = preset.displayName,
-                                fontSize = 12.sp,
-                                color = if (themeName == preset.name) UmbrixTheme.colors.textPrimary else UmbrixTheme.colors.textSecondary
-                            )
-                        }
+                        ThemePresetOptionRow(
+                            preset = preset,
+                            isSelected = (resolvedThemeName == preset.name),
+                            onSelect = { onThemeNameChange(preset.name) }
+                        )
                     }
                 }
             }
@@ -183,4 +168,60 @@ fun AppearanceSettingsTab(
             Text("Enable Search Match Highlighting (Needle pills)")
         }
     }
+}
+
+@Composable
+private fun ThemePresetOptionRow(
+    preset: UmbrixThemeSpec,
+    isSelected: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 3.dp)
+    ) {
+        RadioButton(
+            selected = isSelected,
+            onClick = onSelect
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        ThemePaletteSwatch(preset = preset)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = preset.displayName,
+            fontSize = 12.sp,
+            color = if (isSelected) UmbrixTheme.colors.textPrimary else UmbrixTheme.colors.textSecondary
+        )
+    }
+}
+
+@Composable
+private fun ThemePaletteSwatch(preset: UmbrixThemeSpec) {
+    val pillShape = RoundedCornerShape(4.dp)
+    Row(
+        modifier = Modifier
+            .background(preset.surface, pillShape)
+            .border(1.dp, preset.border, pillShape)
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SwatchDot(color = preset.accentPrimary)
+        SwatchDot(color = preset.severityError)
+        SwatchDot(color = preset.severityWarn)
+        SwatchDot(color = preset.severityInfo)
+    }
+}
+
+@Composable
+private fun SwatchDot(color: Color) {
+    Box(
+        modifier = Modifier
+            .size(7.dp)
+            .clip(CircleShape)
+            .background(color)
+    )
 }

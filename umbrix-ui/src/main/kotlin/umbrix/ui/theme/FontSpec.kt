@@ -9,7 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
  * @property editorFontFamily Preferred font family for monospace log viewport rendering.
  * @property editorFontSizePt Base font size in typographic points (pt) for log rows (8.0pt to 32.0pt).
  * @property lineHeightMultiplier Multiplier applied to [editorFontSizePt] to compute row height (1.0x to 2.0x).
- * @property editorFontWeight Monospace glyph stroke weight (300=Light, 400=Regular, 500=Medium, 700=Bold).
+ * @property editorFontWeight Monospace glyph stroke weight (300=Light, 400=Regular, 500=Medium, 600=SemiBold, 700=Bold).
  * @property uiFontFamily Preferred font family for IDE chrome, menus, tabs, and dialogs.
  * @property uiFontSizePt Base font size in typographic points (pt) for application UI elements.
  * @property enableLigatures When true, enables OpenType contextual ligatures ('calt', 'liga').
@@ -19,9 +19,9 @@ data class FontSpec(
     val editorFontSizePt: Float = 13.0f,
     val lineHeightMultiplier: Float = 1.4f,
     val editorFontWeight: Int = 400,
-    val uiFontFamily: String = "Inter",
+    val uiFontFamily: String = "System Default",
     val uiFontSizePt: Float = 13.0f,
-    val enableLigatures: Boolean = true
+    val enableLigatures: Boolean = false
 ) {
     init {
         require(editorFontSizePt in MIN_FONT_SIZE..MAX_FONT_SIZE) {
@@ -61,6 +61,6 @@ data class FontSpec(
         const val MAX_UI_FONT_SIZE: Float = 20.0f
         const val DEFAULT_UI_FONT_SIZE: Float = 13.0f
 
-        val SUPPORTED_WEIGHTS: List<Int> = listOf(300, 400, 500, 700)
+        val SUPPORTED_WEIGHTS: List<Int> = listOf(300, 400, 500, 600, 700)
     }
 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,7 @@ import umbrix.ui.theme.UmbrixTheme
 /**
  * Settings tab: Typography, font families, sizes, ligatures, and live preview.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FontsSettingsTab(
     editorFontFamily: String,
@@ -176,11 +179,15 @@ fun FontsSettingsTab(
                 fontWeight = FontWeight.SemiBold,
                 color = UmbrixTheme.colors.textSecondary
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(
                     300 to "Light (300)",
                     400 to "Regular (400)",
                     500 to "Medium (500)",
+                    600 to "SemiBold (600)",
                     700 to "Bold (700)"
                 ).forEach { (weightVal, label) ->
                     Row(
@@ -195,6 +202,8 @@ fun FontsSettingsTab(
                         Text(
                             text = label,
                             fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (editorFontWeight == weightVal) UmbrixTheme.colors.textPrimary else UmbrixTheme.colors.textSecondary
                         )
                     }
@@ -291,6 +300,40 @@ fun FontsSettingsTab(
                     color = UmbrixTheme.colors.textMuted
                 )
             }
+        }
+
+        // UI Chrome Preview
+        val uiPreviewFontFamily = remember(uiFontFamily) {
+            EditorTypography.resolvedUiFontFamily(uiFontFamily)
+        }
+        val uiPreviewScale = (uiFontSizePt / FontSpec.DEFAULT_UI_FONT_SIZE).coerceIn(0.75f, 1.6f)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(UmbrixTheme.colors.surfacePanel, shape = RoundedCornerShape(6.dp))
+                .border(1.dp, UmbrixTheme.colors.border, shape = RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "UI Chrome Preview ($uiFontFamily · ${String.format("%.0f", uiFontSizePt)} pt)",
+                fontFamily = uiPreviewFontFamily,
+                fontSize = (13.0f * uiPreviewScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = UmbrixTheme.colors.textPrimary
+            )
+            Text(
+                text = "Menus, toolbars, tabs, status bar telemetry, and modal dialogs use this typography.",
+                fontFamily = uiPreviewFontFamily,
+                fontSize = (12.0f * uiPreviewScale).sp,
+                color = UmbrixTheme.colors.textSecondary
+            )
+            Text(
+                text = "Secondary metadata · 42,108 lines · 1.48 GB · Indexed in 184 ms",
+                fontFamily = uiPreviewFontFamily,
+                fontSize = (11.0f * uiPreviewScale).sp,
+                color = UmbrixTheme.colors.textMuted
+            )
         }
 
         Divider(Orientation.Horizontal)

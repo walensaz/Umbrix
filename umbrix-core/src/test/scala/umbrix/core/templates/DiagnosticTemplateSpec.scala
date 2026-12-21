@@ -85,7 +85,114 @@ class DiagnosticTemplateSpec extends FunSuite {
     }
   }
 
+  test("First-run seeding writes starter JSON files, creates marker file, and preserves existing overrides") {
+    val tempUserDir = Files.createTempDirectory("umbrix-seed-templates-")
+    try {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+      val customOom = DiagnosticTemplate(
+        id = "jvm-oom-gc-triage",
+        name = "Custom Pre-Existing OOM Triage",
+        description = "Pre-existing user override before marker file exists",
+        rules = List(DiagnosticRule(id = "custom-oom", name = "Custom OOM", query = "OutOfMemoryError"))
+      )
+      DiagnosticTemplateRepository.saveUserTemplate(customOom)
+
+      val templates = DiagnosticTemplateRepository.listTemplates()
+      assert(Files.exists(tempUserDir.resolve(".defaults-seeded")))
+      assert(Files.exists(tempUserDir.resolve("jvm-oom-gc-triage.json")))
+      assert(Files.exists(tempUserDir.resolve("network-timeout-pool-triage.json")))
+      assert(Files.exists(tempUserDir.resolve("http-5xx-auth-triage.json")))
+
+      assertEquals(templates.find(_.id == "jvm-oom-gc-triage").map(_.name), Some("Custom Pre-Existing OOM Triage"))
+      assert(templates.exists(t => t.id == "network-timeout-pool-triage" && t.source == "user" && !t.isBuiltIn))
+      assert(templates.exists(t => t.id == "http-5xx-auth-triage" && t.source == "user" && !t.isBuiltIn))
+    } finally {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteRecursively(tempUserDir.toFile)
+    }
+  }
+
+  test("Deleting a seeded starter template keeps it deleted across subsequent listTemplates calls") {
+    val tempUserDir = Files.createTempDirectory("umbrix-delete-starter-")
+    try {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+      val initial = DiagnosticTemplateRepository.listTemplates()
+      assert(initial.exists(_.id == "http-5xx-auth-triage"))
+
+      assert(DiagnosticTemplateRepository.deleteUserTemplate("http-5xx-auth-triage"))
+      assert(!Files.exists(tempUserDir.resolve("http-5xx-auth-triage.json")))
+
+      val afterDelete = DiagnosticTemplateRepository.listTemplates()
+      assert(!afterDelete.exists(_.id == "http-5xx-auth-triage"))
+      assertEquals(DiagnosticTemplateRepository.findTemplateById("http-5xx-auth-triage"), None)
+    } finally {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteRecursively(tempUserDir.toFile)
+    }
+  }
+
+  test("Editing a seeded starter template persists in place") {
+    val tempUserDir = Files.createTempDirectory("umbrix-edit-starter-")
+    try {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+      val seeded = DiagnosticTemplateRepository.findTemplateById("network-timeout-pool-triage").get
+      val updated = seeded.copy(name = "Edited Network Triage", description = "Updated locally")
+      DiagnosticTemplateRepository.saveUserTemplate(updated)
+
+      val reloaded = DiagnosticTemplateRepository.listTemplates().find(_.id == "network-timeout-pool-triage")
+      assertEquals(reloaded.map(_.name), Some("Edited Network Triage"))
+      assertEquals(reloaded.map(_.description), Some("Updated locally"))
+    } finally {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteRecursively(tempUserDir.toFile)
+    }
+  }
+
+  test("restoreDefaultTemplates restores deleted starter templates without overwriting customized ones") {
+    val tempUserDir = Files.createTempDirectory("umbrix-restore-starter-")
+    try {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
+      val oom = DiagnosticTemplateRepository.findTemplateById("jvm-oom-gc-triage").get
+      DiagnosticTemplateRepository.saveUserTemplate(oom.copy(name = "Customized OOM Triage"))
+
+      assert(DiagnosticTemplateRepository.deleteUserTemplate("http-5xx-auth-triage"))
+      assert(DiagnosticTemplateRepository.deleteUserTemplate("network-timeout-pool-triage"))
+
+      val restoredMissingCount = DiagnosticTemplateRepository.restoreDefaultTemplatesJava()
+      assertEquals(restoredMissingCount, 2)
+
+      val afterRestore = DiagnosticTemplateRepository.listTemplates()
+      assertEquals(afterRestore.find(_.id == "jvm-oom-gc-triage").map(_.name), Some("Customized OOM Triage"))
+      assert(afterRestore.exists(_.id == "http-5xx-auth-triage"))
+      assert(afterRestore.exists(_.id == "network-timeout-pool-triage"))
+      assertEquals(DiagnosticTemplateRepository.restoreDefaultTemplates(), 0)
+
+      val resetAllCount = DiagnosticTemplateRepository.restoreDefaultTemplates(overwriteExisting = true)
+      assertEquals(resetAllCount, 3)
+      assertEquals(
+        DiagnosticTemplateRepository.findTemplateById("jvm-oom-gc-triage").map(_.name),
+        Some("JVM OOM & GC Pressure Triage")
+      )
+    } finally {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteRecursively(tempUserDir.toFile)
+    }
+  }
+
+  test("DiagnosticTemplateRepository degrades gracefully when user directory path is not writable as a directory") {
+    val blockingFile = Files.createTempFile("umbrix-blocking-file-", ".tmp")
+    try {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(blockingFile))
+      assertEquals(DiagnosticTemplateRepository.listTemplates(), Nil)
+      assertEquals(DiagnosticTemplateRepository.restoreDefaultTemplates(), 0)
+    } finally {
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      Files.deleteIfExists(blockingFile)
+    }
+  }
+
   test("DiagnosticTemplateEngine flags matching rules and builds combined filter bitmap") {
+    val tempUserDir = Files.createTempDirectory("umbrix-engine-tpl-")
     val sampleLog =
       """2026-09-22 10:00:00 INFO Starting payment-service
         |2026-09-22 10:00:01 ERROR java.lang.OutOfMemoryError: Java heap space
@@ -97,6 +204,7 @@ class DiagnosticTemplateSpec extends FunSuite {
     tempFile.deleteOnExit()
     Files.writeString(tempFile.toPath, sampleLog, StandardCharsets.UTF_8)
 
+    DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(Some(tempUserDir))
     val session = LogSession.open(tempFile.toPath)
     try {
       val template = DiagnosticTemplateRepository.findTemplateById("jvm-oom-gc-triage").get
@@ -114,6 +222,8 @@ class DiagnosticTemplateSpec extends FunSuite {
       assert(mcpText.contains("CLEAR"))
     } finally {
       session.close()
+      DiagnosticTemplateRepository.setUserTemplatesDirectoryForTest(None)
+      deleteRecursively(tempUserDir.toFile)
     }
   }
 

@@ -159,7 +159,7 @@ fun BottomStatusBar(
             Spacer(modifier = Modifier.weight(1f))
 
             // --- Center: Anomaly Navigation Pill ---
-            if (activeSession != null) {
+            if (settings.statusBarShowAnomalies && activeSession != null) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
@@ -271,6 +271,13 @@ fun BottomStatusBar(
             expanded = isContextMenuOpen,
             onDismissRequest = { isContextMenuOpen = false }
         ) {
+            StatusBarContextMenuItem(
+                label = "Anomaly Navigation (F4)",
+                checked = settings.statusBarShowAnomalies,
+                onToggle = {
+                    SettingsManager.updateSettings(settings.copy(statusBarShowAnomalies = !settings.statusBarShowAnomalies))
+                }
+            )
             StatusBarContextMenuItem(
                 label = "Line Position",
                 checked = settings.statusBarShowPosition,

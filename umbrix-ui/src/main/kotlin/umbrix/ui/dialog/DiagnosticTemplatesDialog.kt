@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -186,6 +185,7 @@ fun DiagnosticTemplatesDialog(
     onDismiss: () -> Unit
 ) {
     val colors = UmbrixTheme.colors
+    val activeFonts = UmbrixTheme.fonts
     val coroutineScope = rememberCoroutineScope()
 
     var templates by remember { mutableStateOf(DiagnosticTemplateRepository.listTemplatesJava().toList()) }
@@ -257,14 +257,15 @@ fun DiagnosticTemplatesDialog(
     }
 
     fun openEditTemplateEditor(template: DiagnosticTemplate, duplicateAsNew: Boolean = false) {
+        val isSharedOnly = template.isShared()
         val targetId = if (duplicateAsNew) "${template.id()}-copy" else template.id()
         val targetName = if (duplicateAsNew) "${template.name()} (Copy)" else template.name()
         editorTitle = when {
             duplicateAsNew -> "Duplicate Template"
-            template.isBuiltIn() -> "Edit Local Copy of Built-In Template"
+            isSharedOnly -> "Edit Local Override: ${template.name()}"
             else -> "Edit Template: ${template.name()}"
         }
-        editorOriginalId = if (duplicateAsNew || template.isBuiltIn()) null else template.id()
+        editorOriginalId = if (duplicateAsNew || isSharedOnly) null else template.id()
         editorRawJsonMode = false
         editorId = targetId
         editorName = targetName
@@ -331,6 +332,7 @@ fun DiagnosticTemplatesDialog(
         title = "Diagnostic Issue Templates & Triage",
         state = rememberDialogState(width = 1040.dp, height = 720.dp)
     ) {
+        UmbrixTheme(theme = colors, fonts = activeFonts) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -407,6 +409,19 @@ fun DiagnosticTemplatesDialog(
                         }
                     }) {
                         Text("Import File", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = {
+                        val restoredCount = DiagnosticTemplateRepository.restoreDefaultTemplatesJava()
+                        triageReport = null
+                        refreshTemplates()
+                        viewMode = TemplateDialogViewMode.BROWSE
+                        if (restoredCount > 0) {
+                            ToastManager.success("Restored $restoredCount default template(s)")
+                        } else {
+                            ToastManager.info("All default templates are already present")
+                        }
+                    }) {
+                        Text("Restore Defaults", fontSize = 12.sp)
                     }
                     OutlinedButton(onClick = onDismiss) {
                         Text("Close", fontSize = 12.sp)
@@ -597,8 +612,9 @@ fun DiagnosticTemplatesDialog(
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.textPrimary
                                     )
+                                    val sourceLabel = if (tpl.isShared()) "shared" else tpl.source()
                                     Text(
-                                        text = "${tpl.rulesJava().size} checks • ${tpl.source()}",
+                                        text = "${tpl.rulesJava().size} checks • $sourceLabel",
                                         fontSize = 10.sp,
                                         color = colors.textMuted
                                     )
@@ -679,7 +695,7 @@ fun DiagnosticTemplatesDialog(
                                         OutlinedButton(onClick = {
                                             openEditTemplateEditor(selectedTemplate, duplicateAsNew = false)
                                         }) {
-                                            Text(if (selectedTemplate.isBuiltIn()) "Edit Copy" else "Edit", fontSize = 11.sp)
+                                            Text(if (selectedTemplate.isShared()) "Edit Override" else "Edit", fontSize = 11.sp)
                                         }
 
                                         OutlinedButton(onClick = {
@@ -717,7 +733,7 @@ fun DiagnosticTemplatesDialog(
                                             Text("Export", fontSize = 11.sp)
                                         }
 
-                                        if (!selectedTemplate.isBuiltIn()) {
+                                        if (!selectedTemplate.isShared()) {
                                             OutlinedButton(onClick = {
                                                 if (DiagnosticTemplateRepository.deleteUserTemplate(selectedTemplate.id())) {
                                                     triageReport = null
@@ -758,7 +774,7 @@ fun DiagnosticTemplatesDialog(
                                         Text(
                                             text = formattedJson,
                                             fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = UmbrixTheme.editorFontFamily,
                                             color = colors.textPrimary
                                         )
                                     }
@@ -870,7 +886,7 @@ fun DiagnosticTemplatesDialog(
                                                         Text(
                                                             text = metricLine,
                                                             fontSize = 10.5.sp,
-                                                            fontFamily = FontFamily.Monospace,
+                                                            fontFamily = UmbrixTheme.editorFontFamily,
                                                             color = colors.textEditor
                                                         )
                                                     }
@@ -938,7 +954,7 @@ fun DiagnosticTemplatesDialog(
                                                     Text(
                                                         text = describeRuleSummary(rule),
                                                         fontSize = 11.sp,
-                                                        fontFamily = FontFamily.Monospace,
+                                                        fontFamily = UmbrixTheme.editorFontFamily,
                                                         color = colors.textMuted
                                                     )
                                                     if (rule.remediationHint().isNotEmpty()) {
@@ -954,6 +970,7 @@ fun DiagnosticTemplatesDialog(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1403,7 +1420,7 @@ private fun AiSkillPromptPanel(
             Text(
                 text = promptText,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = UmbrixTheme.editorFontFamily,
                 color = colors.textPrimary
             )
         }
@@ -1471,10 +1488,10 @@ private fun DiagnosticTemplatesGuidePanel(
         GuideSection(
             title = "2. Creating, Editing & Sharing Templates",
             bullets = listOf(
-                "Edit / Duplicate / View JSON: Select any template to edit all rules, duplicate built-in presets, preview raw JSON, copy JSON, export to file, or delete user templates.",
+                "Edit / Duplicate / View JSON: Select any template to edit all rules, duplicate templates, preview raw JSON, copy JSON, export to file, delete templates, or restore starter defaults.",
                 "Paste JSON: Copy a template JSON from chat, Slack, or an AI assistant and click 'Paste JSON' to validate and import in one click.",
                 "Shared Team Folder: Point 'Shared Team Templates Folder' to a Git repo or shared drive so your whole team stays in sync.",
-                "Storage precedence: Built-In Presets → Shared Team Folder → User Folder ($userTemplatesDir). Shared folder: ${sharedTeamDir.ifBlank { "(not configured)" }}"
+                "Storage precedence: Shared Team Folder → User Folder ($userTemplatesDir). Starter templates are seeded into your User Folder on first run and can be restored anytime with 'Restore Defaults'. Shared folder: ${sharedTeamDir.ifBlank { "(not configured)" }}"
             )
         )
 

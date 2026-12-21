@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -216,7 +215,7 @@ fun WelcomeScreen(
                                     text = sizeFormatted,
                                     fontSize = 11.sp,
                                     color = colors.textMuted,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = UmbrixTheme.editorFontFamily
                                 )
                             }
                         }
@@ -264,7 +263,7 @@ private fun ShortcutChip(
                 text = keyLabel,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = UmbrixTheme.editorFontFamily,
                 color = colors.textPrimary
             )
         }

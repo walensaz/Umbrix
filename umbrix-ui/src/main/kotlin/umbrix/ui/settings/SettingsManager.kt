@@ -30,6 +30,17 @@ object SettingsManager {
         umbrix.core.templates.DiagnosticTemplateRepository.setSharedTeamDirectory(currentSettings.sharedTemplatesDirectory)
     }
 
+    /**
+     * Reads the configured graphics renderer early during startup without triggering AWT or Compose windowing.
+     */
+    fun readGraphicsRendererEarly(): GraphicsRenderer {
+        return try {
+            currentSettings.graphicsRenderer
+        } catch (_: Throwable) {
+            GraphicsRenderer.AUTO
+        }
+    }
+
     fun updateSettings(newSettings: WorkstationSettings) {
         val previous = currentSettings
         currentSettings = newSettings
@@ -136,15 +147,17 @@ object SettingsManager {
         var editorFontSizePt = 13.0f
         var lineHeightMultiplier = 1.4f
         var editorFontWeight = 400
-        var uiFontFamily = "Inter"
+        var uiFontFamily = "System Default"
         var uiFontSizePt = 13.0f
-        var enableLigatures = true
+        var enableLigatures = false
+        var graphicsRenderer = GraphicsRenderer.AUTO
 
         var viewportMode = ViewportLayoutMode.EXPANDABLE
         var showLineNumbers = true
         var showWhitespaceChars = false
         var recentFiles = emptyList<String>()
 
+        var statusBarShowAnomalies = false
         var statusBarShowPosition = true
         var statusBarShowDocumentStats = true
         var statusBarShowMode = true
@@ -198,12 +211,14 @@ object SettingsManager {
                     "editorFontWeight" -> editorFontWeight = value.toIntOrNull()?.let { if (it in FontSpec.SUPPORTED_WEIGHTS) it else 400 } ?: 400
                     "uiFontFamily" -> uiFontFamily = value
                     "uiFontSizePt" -> uiFontSizePt = value.toFloatOrNull()?.coerceIn(FontSpec.MIN_UI_FONT_SIZE, FontSpec.MAX_UI_FONT_SIZE) ?: 13.0f
-                    "enableLigatures" -> enableLigatures = value.toBooleanStrictOrNull() ?: true
+                    "enableLigatures" -> enableLigatures = value.toBooleanStrictOrNull() ?: false
+                    "graphicsRenderer" -> graphicsRenderer = GraphicsRenderer.fromId(value)
                     "viewportMode" -> viewportMode = ViewportLayoutMode.fromId(value) ?: ViewportLayoutMode.EXPANDABLE
                     "showLineNumbers" -> showLineNumbers = value.toBooleanStrictOrNull() ?: true
                     "showWhitespaceChars", "showWhitespace" -> showWhitespaceChars = value.toBooleanStrictOrNull() ?: false
                     "statusBarShowPosition" -> statusBarShowPosition = value.toBooleanStrictOrNull() ?: true
                     "statusBarShowDocumentStats" -> statusBarShowDocumentStats = value.toBooleanStrictOrNull() ?: true
+                    "statusBarShowAnomalies" -> statusBarShowAnomalies = value.toBooleanStrictOrNull() ?: false
                     "statusBarShowMode" -> statusBarShowMode = value.toBooleanStrictOrNull() ?: true
                     "statusBarShowIndexingDetails" -> statusBarShowIndexingDetails = value.toBooleanStrictOrNull() ?: false
                     "statusBarShowMemory" -> statusBarShowMemory = value.toBooleanStrictOrNull() ?: false
@@ -279,10 +294,12 @@ object SettingsManager {
             uiFontFamily = uiFontFamily,
             uiFontSizePt = uiFontSizePt,
             enableLigatures = enableLigatures,
+            graphicsRenderer = graphicsRenderer,
             viewportMode = viewportMode,
             showLineNumbers = showLineNumbers,
             showWhitespaceChars = showWhitespaceChars,
             recentFiles = recentFiles,
+            statusBarShowAnomalies = statusBarShowAnomalies,
             statusBarShowPosition = statusBarShowPosition,
             statusBarShowDocumentStats = statusBarShowDocumentStats,
             statusBarShowMode = statusBarShowMode,
@@ -331,9 +348,11 @@ object SettingsManager {
             appendLine("  \"uiFontFamily\": \"${s.uiFontFamily.replace("\"", "\\\"")}\",")
             appendLine("  \"uiFontSizePt\": ${s.uiFontSizePt},")
             appendLine("  \"enableLigatures\": ${s.enableLigatures},")
+            appendLine("  \"graphicsRenderer\": \"${s.graphicsRenderer.id}\",")
             appendLine("  \"viewportMode\": \"${s.viewportMode.id}\",")
             appendLine("  \"showLineNumbers\": ${s.showLineNumbers},")
             appendLine("  \"showWhitespaceChars\": ${s.showWhitespaceChars},")
+            appendLine("  \"statusBarShowAnomalies\": ${s.statusBarShowAnomalies},")
             appendLine("  \"statusBarShowPosition\": ${s.statusBarShowPosition},")
             appendLine("  \"statusBarShowDocumentStats\": ${s.statusBarShowDocumentStats},")
             appendLine("  \"statusBarShowMode\": ${s.statusBarShowMode},")

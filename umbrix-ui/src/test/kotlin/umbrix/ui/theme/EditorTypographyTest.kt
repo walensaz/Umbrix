@@ -26,6 +26,9 @@ class EditorTypographyTest {
 
         val defaultFont = EditorTypography.resolvedUiFontFamily("Inter")
         assertNotNull(defaultFont)
+
+        val systemDefaultFont = EditorTypography.resolvedUiFontFamily("System Default")
+        assertNotNull(systemDefaultFont)
     }
 
     @Test
@@ -42,13 +45,14 @@ class EditorTypographyTest {
         val fonts = EditorTypography.availableSystemMonospaceFonts
         assertNotNull(fonts)
         assertTrue(fonts.isNotEmpty())
-        assertTrue(fonts.contains("JetBrains Mono"))
+        assertEquals("JetBrains Mono", fonts.first())
     }
 
     @Test
     fun testAvailableSystemProportionalFonts() {
         val fonts = EditorTypography.availableSystemProportionalFonts
         assertNotNull(fonts)
+        assertEquals("System Default", fonts.first())
         assertTrue(fonts.contains("Inter"))
     }
 }

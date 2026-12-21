@@ -89,7 +89,7 @@ fun DiagnosticsSettingsTab(
                 color = UmbrixTheme.colors.textSecondary
             )
             Text(
-                text = "Run, create, and share portable JSON triage checklists for repeatable log issues (built-in, ~/.umbrix/templates/, and team-shared folders — also exposed to AI agents via MCP tools).",
+                text = "Run, create, and share portable JSON triage checklists for repeatable log issues (~/.umbrix/templates/ with starter defaults and team-shared folders — also exposed to AI agents via MCP tools).",
                 fontSize = 12.sp,
                 color = UmbrixTheme.colors.textMuted
             )

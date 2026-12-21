@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -81,7 +83,11 @@ fun ScratchpadEditorCanvas(
     val colors = UmbrixTheme.colors
     val fonts = UmbrixFonts.current
     val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
+    val outerDensity = LocalDensity.current
+    // Keep scratchpad editor typography and scroll offset math independent of UI fontScale.
+    val editorDensity = remember(outerDensity.density) {
+        Density(density = outerDensity.density, fontScale = 1f)
+    }
 
     val editorFontFamily = remember(fonts.editorFontFamily) {
         EditorTypography.resolvedEditorFontFamily(fonts.editorFontFamily)
@@ -89,7 +95,7 @@ fun ScratchpadEditorCanvas(
     val fontFeatureSettings = remember(fonts.enableLigatures) {
         EditorTypography.resolveFontFeatureSettings(fonts.enableLigatures)
     }
-    val lineHeightPx = with(density) {
+    val lineHeightPx = with(editorDensity) {
         (fonts.editorFontSizePt * fonts.lineHeightMultiplier).sp.toPx()
     }
 
@@ -542,6 +548,7 @@ fun ScratchpadEditorCanvas(
             }
         }
 
+        CompositionLocalProvider(LocalDensity provides editorDensity) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -642,6 +649,7 @@ fun ScratchpadEditorCanvas(
                     }
                 }
             }
+        }
         }
     }
 }

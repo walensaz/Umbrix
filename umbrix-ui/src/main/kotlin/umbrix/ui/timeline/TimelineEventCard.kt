@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -186,7 +185,7 @@ fun TimelineEventCard(
                         Text(
                             text = formatEpochMicros(event.timestampMicros),
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = UmbrixTheme.editorFontFamily,
                             color = UmbrixTheme.colors.textSecondary,
                             maxLines = 1,
                             softWrap = false,
@@ -241,7 +240,7 @@ fun TimelineEventCard(
                 Text(
                     text = event.lineContent,
                     fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = UmbrixTheme.editorFontFamily,
                     color = UmbrixTheme.colors.textPrimary,
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis

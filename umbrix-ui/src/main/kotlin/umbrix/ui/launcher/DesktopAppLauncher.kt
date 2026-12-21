@@ -42,6 +42,7 @@ object DesktopAppLauncher {
 
     @JvmStatic
     fun launch(args: Array<String>) {
+        configureSkikoRenderApi()
         WorkstationErrorHandler.install()
         val initialFilePaths: List<String> = args.filter { !it.startsWith("--") && it.isNotBlank() }
 
@@ -215,6 +216,33 @@ object DesktopAppLauncher {
             }
         } finally {
             WorkstationErrorHandler.uninstall()
+        }
+    }
+
+    private fun configureSkikoRenderApi() {
+        val logger = org.slf4j.LoggerFactory.getLogger(DesktopAppLauncher::class.java)
+        val existingProperty = System.getProperty("skiko.renderApi")
+        val existingEnv = System.getenv("SKIKO_RENDER_API")
+        if (!existingProperty.isNullOrBlank() || !existingEnv.isNullOrBlank()) {
+            logger.info(
+                "Skiko graphics renderer override active (property='{}', env='{}')",
+                existingProperty ?: "",
+                existingEnv ?: ""
+            )
+            return
+        }
+
+        val configuredRenderer = SettingsManager.readGraphicsRendererEarly()
+        val skikoValue = configuredRenderer.skikoPropertyValue
+        if (skikoValue != null) {
+            System.setProperty("skiko.renderApi", skikoValue)
+            logger.info(
+                "Configured Skiko graphics renderer: {} (skiko.renderApi={})",
+                configuredRenderer.displayName,
+                skikoValue
+            )
+        } else {
+            logger.info("Using Skiko graphics renderer: {} (system default)", configuredRenderer.displayName)
         }
     }
 }

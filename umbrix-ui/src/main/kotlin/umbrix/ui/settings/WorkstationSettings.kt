@@ -25,9 +25,10 @@ data class WorkstationSettings(
     val editorFontSizePt: Float = 13.0f,
     val lineHeightMultiplier: Float = 1.4f,
     val editorFontWeight: Int = 400,
-    val uiFontFamily: String = "Inter",
+    val uiFontFamily: String = "System Default",
     val uiFontSizePt: Float = 13.0f,
-    val enableLigatures: Boolean = true,
+    val enableLigatures: Boolean = false,
+    val graphicsRenderer: GraphicsRenderer = GraphicsRenderer.AUTO,
 
     // --- Phase 4: Hamburger Menu View State ---
     val viewportMode: ViewportLayoutMode = ViewportLayoutMode.EXPANDABLE,
@@ -36,6 +37,7 @@ data class WorkstationSettings(
     val recentFiles: List<String> = emptyList(),
 
     // --- Status Bar Telemetry Customization ---
+    val statusBarShowAnomalies: Boolean = false,
     val statusBarShowPosition: Boolean = true,
     val statusBarShowDocumentStats: Boolean = true,
     val statusBarShowMode: Boolean = true,
@@ -102,6 +104,26 @@ data class WorkstationSettings(
     companion object {
         /** Upper bound on persisted recent file entries shown in the Open Recent submenu. */
         const val MAX_RECENT_FILES: Int = 8
+    }
+}
+
+/**
+ * Graphics backend API used by Skiko / Compose Desktop for window rendering.
+ */
+enum class GraphicsRenderer(
+    val id: String,
+    val displayName: String,
+    val skikoPropertyValue: String?
+) {
+    AUTO("auto", "Auto (System Default)", null),
+    DIRECT3D("direct3d", "Direct3D (Windows Default)", "DIRECT3D"),
+    OPENGL("opengl", "OpenGL (Crisper on Windows HiDPI)", "OPENGL"),
+    SOFTWARE("software", "Software (CPU Fallback)", "SOFTWARE");
+
+    companion object {
+        fun fromId(id: String?): GraphicsRenderer {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: AUTO
+        }
     }
 }
 

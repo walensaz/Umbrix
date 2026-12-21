@@ -11,16 +11,16 @@ class ThemeRegistryTest {
     @Test
     fun testAllThemesRegistered() {
         val themes = ThemeRegistry.allThemes()
-        assertEquals(10, themes.size, "ThemeRegistry must contain exactly 10 built-in themes")
+        assertEquals(8, themes.size, "ThemeRegistry must contain exactly 8 curated built-in themes")
     }
 
     @Test
     fun testDarkAndLightCounts() {
         val dark = ThemeRegistry.darkThemes()
         val light = ThemeRegistry.lightThemes()
-        assertEquals(7, dark.size, "Must have 7 dark theme presets")
-        assertEquals(3, light.size, "Must have 3 light theme presets")
-        assertEquals(10, dark.size + light.size)
+        assertEquals(6, dark.size, "Must have 6 dark theme presets (5 dark + High Contrast)")
+        assertEquals(2, light.size, "Must have 2 light theme presets")
+        assertEquals(8, dark.size + light.size)
         assertTrue(dark.all { it.isDark })
         assertTrue(light.all { !it.isDark })
     }
@@ -29,16 +29,21 @@ class ThemeRegistryTest {
     fun testFindByName() {
         assertNotNull(ThemeRegistry.findByName("Dark Carbon"))
         assertNotNull(ThemeRegistry.findByName("dark carbon"))
-        assertNotNull(ThemeRegistry.findByName("Midnight Blue"))
-        assertNotNull(ThemeRegistry.findByName("Sublime Monokai"))
+        assertNotNull(ThemeRegistry.findByName("Catppuccin Mocha"))
+        assertNotNull(ThemeRegistry.findByName("Tokyo Night"))
+        assertNotNull(ThemeRegistry.findByName("One Dark Pro"))
         assertNotNull(ThemeRegistry.findByName("Dracula"))
-        assertNotNull(ThemeRegistry.findByName("Nord"))
-        assertNotNull(ThemeRegistry.findByName("Solarized Dark"))
-        assertNotNull(ThemeRegistry.findByName("Light Ivory"))
-        assertNotNull(ThemeRegistry.findByName("Solarized Light"))
         assertNotNull(ThemeRegistry.findByName("GitHub Light"))
+        assertNotNull(ThemeRegistry.findByName("Catppuccin Latte"))
         assertNotNull(ThemeRegistry.findByName("High Contrast"))
         assertNotNull(ThemeRegistry.findByName("High Contrast (AAA)"))
+        // Legacy aliases still resolve cleanly for existing user settings
+        assertEquals("Tokyo Night", ThemeRegistry.findByName("Midnight Blue")?.name)
+        assertEquals("Tokyo Night", ThemeRegistry.findByName("Nord")?.name)
+        assertEquals("Catppuccin Mocha", ThemeRegistry.findByName("Solarized Dark")?.name)
+        assertEquals("One Dark Pro", ThemeRegistry.findByName("Sublime Monokai")?.name)
+        assertEquals("GitHub Light", ThemeRegistry.findByName("Light Ivory")?.name)
+        assertEquals("Catppuccin Latte", ThemeRegistry.findByName("Solarized Light")?.name)
         assertNull(ThemeRegistry.findByName("NonExistentTheme"))
     }
 

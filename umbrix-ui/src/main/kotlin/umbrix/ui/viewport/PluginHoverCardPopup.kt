@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -104,7 +103,7 @@ fun PluginHoverCardPopup(
                                 text = value,
                                 fontSize = 11.sp,
                                 color = colors.textPrimary,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = UmbrixTheme.editorFontFamily,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -121,7 +120,7 @@ fun PluginHoverCardPopup(
                 Text(
                     text = decoration.monospacePayload(),
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = UmbrixTheme.editorFontFamily,
                     color = colors.textSecondary,
                     maxLines = 8,
                     overflow = TextOverflow.Ellipsis,

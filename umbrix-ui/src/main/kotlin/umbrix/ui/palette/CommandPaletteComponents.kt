@@ -22,7 +22,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +87,7 @@ internal fun CommandPaletteSearchHeader(
                 textStyle = TextStyle(
                     color = UmbrixTheme.colors.textPrimary,
                     fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = UmbrixTheme.editorFontFamily
                 ),
                 cursorBrush = SolidColor(UmbrixTheme.colors.accentPrimary)
             )
@@ -254,7 +253,7 @@ internal fun CommandPaletteResultRow(
                 Text(
                     text = cmd.shortcutHint,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = UmbrixTheme.editorFontFamily,
                     color = UmbrixTheme.colors.textSecondary
                 )
             }

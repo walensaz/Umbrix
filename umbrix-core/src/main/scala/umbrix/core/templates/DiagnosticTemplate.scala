@@ -109,4 +109,5 @@ final case class DiagnosticTemplate(
   def tagsJava: java.util.List[String] = tags.asJava
   def rulesJava: java.util.List[DiagnosticRule] = rules.asJava
   def isBuiltIn: Boolean = source == "built-in"
+  def isShared: Boolean = source.startsWith("shared:")
 }

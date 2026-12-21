@@ -3,6 +3,7 @@ package umbrix.ui.settings
 import umbrix.ui.theme.FontSpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SettingsManagerTest {
@@ -21,14 +22,28 @@ class SettingsManagerTest {
         assertEquals(1000L, settings.latencyGapThresholdMs)
         assertEquals(5000L, settings.latencyGapSevereThresholdMs)
 
-        // Typography defaults
+        // Typography & rendering defaults
         assertEquals("JetBrains Mono", settings.editorFontFamily)
         assertEquals(13.0f, settings.editorFontSizePt)
         assertEquals(1.4f, settings.lineHeightMultiplier)
         assertEquals(400, settings.editorFontWeight)
-        assertEquals("Inter", settings.uiFontFamily)
+        assertEquals("System Default", settings.uiFontFamily)
         assertEquals(13.0f, settings.uiFontSizePt)
-        assertTrue(settings.enableLigatures)
+        assertFalse(settings.enableLigatures)
+        assertEquals(GraphicsRenderer.AUTO, settings.graphicsRenderer)
+    }
+
+    @Test
+    fun testGraphicsRendererRoundTripAndFromId() {
+        assertEquals(GraphicsRenderer.AUTO, GraphicsRenderer.fromId(null))
+        assertEquals(GraphicsRenderer.AUTO, GraphicsRenderer.fromId("unknown"))
+        assertEquals(GraphicsRenderer.OPENGL, GraphicsRenderer.fromId("OpenGL"))
+        assertEquals(GraphicsRenderer.DIRECT3D, GraphicsRenderer.fromId("direct3d"))
+        assertEquals(GraphicsRenderer.SOFTWARE, GraphicsRenderer.fromId("software"))
+
+        val original = WorkstationSettings(graphicsRenderer = GraphicsRenderer.OPENGL)
+        val parsed = SettingsManager.parseJsonToSettings(SettingsManager.buildSettingsJson(original))
+        assertEquals(GraphicsRenderer.OPENGL, parsed.graphicsRenderer)
     }
 
     @Test
@@ -156,6 +171,7 @@ class SettingsManagerTest {
     @Test
     fun testStatusBarTelemetryJsonRoundTrip() {
         val original = WorkstationSettings(
+            statusBarShowAnomalies = true,
             statusBarShowPosition = false,
             statusBarShowDocumentStats = false,
             statusBarShowMode = false,
@@ -164,6 +180,7 @@ class SettingsManagerTest {
         )
         val json = SettingsManager.buildSettingsJson(original)
         val parsed = SettingsManager.parseJsonToSettings(json)
+        assertEquals(true, parsed.statusBarShowAnomalies)
         assertEquals(false, parsed.statusBarShowPosition)
         assertEquals(false, parsed.statusBarShowDocumentStats)
         assertEquals(false, parsed.statusBarShowMode)

@@ -79,7 +79,7 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
     ),
     McpToolDefinition(
       name = "list_issue_templates",
-      description = "Lists all available shareable diagnostic issue templates (built-in, user, and team-shared) for triaging repeatable issues.",
+      description = "Lists all available shareable diagnostic issue templates (user and team-shared) for triaging repeatable issues.",
       inputSchema = McpToolInputSchema(
         properties = Map(
           "tag" -> McpToolParamProperty(`type` = "string", description = "Optional tag filter (e.g. 'jvm', 'network', 'http')")
@@ -129,7 +129,7 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
     ),
     McpToolDefinition(
       name = "delete_issue_template",
-      description = "Deletes a user-saved diagnostic issue template by ID (built-in presets cannot be deleted).",
+      description = "Deletes a diagnostic issue template by ID from the user templates directory.",
       inputSchema = McpToolInputSchema(
         properties = Map(
           "template_id" -> McpToolParamProperty(`type` = "string", description = "Template ID to delete from user storage")
@@ -500,7 +500,7 @@ class ForensicToolRegistry(sessionProvider: () => Option[LogSession]) {
       McpResult(content = Some(List(McpContentItem(text = s"Deleted user diagnostic template '$templateId'."))))
     } else {
       McpResult(
-        content = Some(List(McpContentItem(text = s"No user template found with ID '$templateId' (built-in templates cannot be deleted)."))),
+        content = Some(List(McpContentItem(text = s"No user template found with ID '$templateId' in ${DiagnosticTemplateRepository.userTemplatesDirectory}."))),
         isError = true
       )
     }

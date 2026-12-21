@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -137,7 +136,7 @@ fun LogViewportContextMenu(
                     Text(
                         text = "Line ${state.physicalLine + 1}",
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = UmbrixTheme.editorFontFamily,
                         color = UmbrixTheme.colors.accentPrimary
                     )
                 }
@@ -419,7 +418,7 @@ private fun ContextMenuItem(
             Text(
                 text = shortcut,
                 fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = UmbrixTheme.editorFontFamily,
                 color = UmbrixTheme.colors.textSubtle
             )
         }

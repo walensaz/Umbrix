@@ -29,10 +29,10 @@ object DraculaTheme : UmbrixThemeSpec {
     // Text Hierarchy
     override val textPrimary: Color = Color(0xFFF8F8F2)
     override val textSecondary: Color = Color(0xFFE2E2DC)
-    override val textMuted: Color = Color(0xFF6272A4)
-    override val textSubtle: Color = Color(0xFF4E5A80)
-    override val textDimmed: Color = Color(0xFF44475A)
-    override val textFaint: Color = Color(0xFF343746)
+    override val textMuted: Color = Color(0xFF8895C4)
+    override val textSubtle: Color = Color(0xFF7582B3)
+    override val textDimmed: Color = Color(0xFF6272A4)
+    override val textFaint: Color = Color(0xFF54618C)
     override val textEditor: Color = Color(0xFFF8F8F2)
     override val textLink: Color = Color(0xFF8BE9FD)
 
@@ -46,8 +46,8 @@ object DraculaTheme : UmbrixThemeSpec {
 
     // Row Selection & Search
     override val rowSelected: Color = Color(0x3344475A)
-    override val rowActiveMatch: Color = Color(0x288BE9FD)
-    override val rowMatch: Color = Color(0x108BE9FD)
+    override val rowActiveMatch: Color = Color(0x558BE9FD)
+    override val rowMatch: Color = Color(0x228BE9FD)
     override val rowFilteredMatch: Color = Color(0x0CFF79C6)
     override val searchHighlightActive: Color = Color(0xFFFFB86C)
     override val searchHighlightInactive: Color = Color(0x66F1FA8C)
@@ -110,6 +110,6 @@ object DraculaTheme : UmbrixThemeSpec {
     override val menuBorder: Color = Color(0xFF44475A)
     override val menuItemHover: Color = Color(0xFF44475A)
     override val menuSeparator: Color = Color(0xFF44475A)
-    override val menuShortcutText: Color = Color(0xFF6272A4)
+    override val menuShortcutText: Color = Color(0xFF8895C4)
     override val menuIconTint: Color = Color(0xFFE2E2DC)
 }

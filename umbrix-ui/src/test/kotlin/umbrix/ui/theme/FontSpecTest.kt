@@ -4,6 +4,7 @@ import androidx.compose.ui.text.font.FontWeight
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FontSpecTest {
@@ -15,10 +16,11 @@ class FontSpecTest {
         assertEquals(13.0f, spec.editorFontSizePt)
         assertEquals(1.4f, spec.lineHeightMultiplier)
         assertEquals(400, spec.editorFontWeight)
-        assertEquals("Inter", spec.uiFontFamily)
+        assertEquals("System Default", spec.uiFontFamily)
         assertEquals(13.0f, spec.uiFontSizePt)
-        assertTrue(spec.enableLigatures)
+        assertFalse(spec.enableLigatures)
         assertEquals(FontWeight.Normal, spec.resolvedEditorWeight)
+        assertTrue(FontSpec.SUPPORTED_WEIGHTS.contains(600))
     }
 
     @Test

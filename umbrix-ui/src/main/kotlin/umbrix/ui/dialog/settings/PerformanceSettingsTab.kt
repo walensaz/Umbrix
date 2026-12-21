@@ -1,11 +1,15 @@
 package umbrix.ui.dialog.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,12 +20,14 @@ import org.jetbrains.jewel.ui.Orientation
 import org.jetbrains.jewel.ui.component.Checkbox
 import org.jetbrains.jewel.ui.component.Divider
 import org.jetbrains.jewel.ui.component.OutlinedButton
+import org.jetbrains.jewel.ui.component.RadioButton
 import org.jetbrains.jewel.ui.component.Text
 import umbrix.ui.components.Badge
+import umbrix.ui.settings.GraphicsRenderer
 import umbrix.ui.theme.UmbrixTheme
 
 /**
- * Settings tab: SIMD Vector API acceleration, max shaped characters safety clamp, and latency gap thresholds.
+ * Settings tab: SIMD Vector API acceleration, max shaped characters safety clamp, graphics renderer, and latency gap thresholds.
  */
 @Composable
 fun PerformanceSettingsTab(
@@ -29,6 +35,8 @@ fun PerformanceSettingsTab(
     onEnableSimdAccelerationChange: (Boolean) -> Unit,
     maxShapedCharsPerLine: Int,
     onMaxShapedCharsPerLineChange: (Int) -> Unit,
+    graphicsRenderer: GraphicsRenderer,
+    onGraphicsRendererChange: (GraphicsRenderer) -> Unit,
     isLatencyGapHighlightingEnabled: Boolean,
     onIsLatencyGapHighlightingEnabledChange: (Boolean) -> Unit,
     latencyGapThresholdMs: Long,
@@ -36,7 +44,12 @@ fun PerformanceSettingsTab(
     latencyGapSevereThresholdMs: Long,
     onLatencyGapSevereThresholdMsChange: (Long) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         Text(
             text = "Performance, SIMD & Memory Invariants",
             fontSize = 14.sp,
@@ -75,6 +88,40 @@ fun PerformanceSettingsTab(
             }
             Text(
                 text = "Protects Skia text shaper from multi-megabyte minified payloads.",
+                fontSize = 11.sp,
+                color = UmbrixTheme.colors.textMuted
+            )
+        }
+
+        Divider(Orientation.Horizontal)
+
+        Text(
+            text = "Graphics Renderer",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = UmbrixTheme.colors.textPrimary
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (renderer in GraphicsRenderer.entries) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { onGraphicsRendererChange(renderer) }
+                ) {
+                    RadioButton(
+                        selected = (graphicsRenderer == renderer),
+                        onClick = { onGraphicsRendererChange(renderer) }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = renderer.displayName,
+                        fontSize = 12.sp,
+                        color = if (graphicsRenderer == renderer) UmbrixTheme.colors.textPrimary else UmbrixTheme.colors.textSecondary
+                    )
+                }
+            }
+            Text(
+                text = "Requires restart to take effect. Switch to OpenGL if text looks fuzzy on Windows HiDPI/fractional scaling.",
                 fontSize = 11.sp,
                 color = UmbrixTheme.colors.textMuted
             )

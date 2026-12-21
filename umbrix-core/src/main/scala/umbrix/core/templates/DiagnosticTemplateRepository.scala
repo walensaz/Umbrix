@@ -7,26 +7,27 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /**
- * Manages shareable [DiagnosticTemplate] definitions across built-in presets,
- * user storage (`~/.umbrix/templates/`), and an optional team-shared directory.
+ * Manages shareable [DiagnosticTemplate] definitions across starter defaults seeded into
+ * user storage (`~/.umbrix/templates/`) and an optional team-shared directory.
  */
 object DiagnosticTemplateRepository {
 
   private val logger = LoggerFactory.getLogger(getClass)
+  private val DefaultsSeededMarkerFile = ".defaults-seeded"
 
   @volatile private var customUserDirectoryOverride: Option[Path] = None
   @volatile private var sharedTeamDirectoryPath: Option[Path] = None
 
-  /** Built-in starter diagnostic templates for immediate out-of-the-box triage. */
-  val builtInTemplates: List[DiagnosticTemplate] = List(
+  /** Starter diagnostic templates seeded into user storage on first run. */
+  val defaultTemplates: List[DiagnosticTemplate] = List(
     DiagnosticTemplate(
       id = "jvm-oom-gc-triage",
       name = "JVM OOM & GC Pressure Triage",
       description = "Detects OutOfMemoryError variants, GC allocation failures, Metaspace exhaustion, and thread starvation.",
       version = "1.0",
-      author = "Umbrix Built-In",
+      author = "Umbrix",
       tags = List("jvm", "memory", "oom", "gc"),
-      source = "built-in",
+      source = "user",
       rules = List(
         DiagnosticRule(
           id = "oom-error",
@@ -61,9 +62,9 @@ object DiagnosticTemplateRepository {
       name = "Network Timeouts & Connection Pool Triage",
       description = "Flags socket timeouts, connection refusals, DNS failures, and DB/HTTP connection pool exhaustion.",
       version = "1.0",
-      author = "Umbrix Built-In",
+      author = "Umbrix",
       tags = List("network", "timeout", "database", "pool"),
-      source = "built-in",
+      source = "user",
       rules = List(
         DiagnosticRule(
           id = "socket-timeout",
@@ -99,9 +100,9 @@ object DiagnosticTemplateRepository {
       name = "HTTP 5xx, Rate Limiting & Auth Triage",
       description = "Identifies server-side 5xx responses, 429 throttling, and authentication/authorization failures.",
       version = "1.0",
-      author = "Umbrix Built-In",
+      author = "Umbrix",
       tags = List("http", "api", "5xx", "auth"),
-      source = "built-in",
+      source = "user",
       rules = List(
         DiagnosticRule(
           id = "http-5xx",
@@ -134,6 +135,9 @@ object DiagnosticTemplateRepository {
     )
   )
 
+  /** Compatibility alias for [defaultTemplates]. */
+  val builtInTemplates: List[DiagnosticTemplate] = defaultTemplates
+
   def userTemplatesDirectory: Path = {
     customUserDirectoryOverride.getOrElse {
       val userHome = System.getProperty("user.home", ".")
@@ -157,12 +161,78 @@ object DiagnosticTemplateRepository {
   }
 
   /**
+   * Ensures starter diagnostic templates are seeded once into [userTemplatesDirectory]
+   * when the `.defaults-seeded` marker file does not exist.
+   *
+   * Preserves any existing `<id>.json` files already created by the user.
+   */
+  def ensureDefaultsSeeded(): Unit = {
+    this.synchronized {
+      val dir = userTemplatesDirectory
+      val markerPath = dir.resolve(DefaultsSeededMarkerFile)
+      if (!Files.exists(markerPath)) {
+        try {
+          if (!Files.exists(dir)) {
+            Files.createDirectories(dir)
+          }
+          defaultTemplates.foreach { template =>
+            val targetPath = resolveUserTemplatePath(dir, template.id)
+            if (!Files.exists(targetPath)) {
+              writeTemplateFile(targetPath, template.copy(source = "user"))
+            }
+          }
+          writeMarkerFile(markerPath)
+        } catch {
+          case err: Throwable =>
+            logger.warn("Failed to seed default diagnostic templates into {}: {}", dir, err.getMessage)
+        }
+      }
+    }
+  }
+
+  /**
+   * Restores starter diagnostic templates into [userTemplatesDirectory] and updates the marker file.
+   * By default, preserves existing customized files (`overwriteExisting = false`) and returns the
+   * count of templates written.
+   */
+  def restoreDefaultTemplates(overwriteExisting: Boolean = false): Int = {
+    this.synchronized {
+      val dir = userTemplatesDirectory
+      try {
+        if (!Files.exists(dir)) {
+          Files.createDirectories(dir)
+        }
+        val restoredCount = defaultTemplates.foldLeft(0) { (count, template) =>
+          val targetPath = resolveUserTemplatePath(dir, template.id)
+          if (overwriteExisting || !Files.exists(targetPath)) {
+            writeTemplateFile(targetPath, template.copy(source = "user"))
+            count + 1
+          } else {
+            count
+          }
+        }
+        writeMarkerFile(dir.resolve(DefaultsSeededMarkerFile))
+        restoredCount
+      } catch {
+        case err: Throwable =>
+          logger.warn("Failed to restore default diagnostic templates into {}: {}", dir, err.getMessage)
+          0
+      }
+    }
+  }
+
+  /** Java/Kotlin-friendly overload that restores missing starter templates without overwriting existing ones. */
+  def restoreDefaultTemplatesJava(): Int = {
+    restoreDefaultTemplates(overwriteExisting = false)
+  }
+
+  /**
    * Lists all available templates in precedence order:
-   * built-in defaults -> shared team directory -> user directory (highest priority by ID).
+   * shared team directory -> user directory (highest priority by ID).
    */
   def listTemplates(): List[DiagnosticTemplate] = {
+    ensureDefaultsSeeded()
     val byId = mutable.LinkedHashMap.empty[String, DiagnosticTemplate]
-    builtInTemplates.foreach(t => byId.put(t.id, t))
     sharedTeamDirectoryPath.foreach { dir =>
       loadTemplatesFromDirectory(dir, sourceLabel = s"shared:${dir.toString}").foreach(t => byId.put(t.id, t))
     }
@@ -191,27 +261,23 @@ object DiagnosticTemplateRepository {
     if (!Files.exists(dir)) {
       Files.createDirectories(dir)
     }
-    val safeFileName = sanitizeFileName(template.id) + ".json"
-    val targetPath = dir.resolve(safeFileName)
-    val json = DiagnosticTemplateJson.toJson(template.copy(source = "user"))
-    Files.writeString(
-      targetPath,
-      json,
-      StandardCharsets.UTF_8,
-      StandardOpenOption.CREATE,
-      StandardOpenOption.TRUNCATE_EXISTING
-    )
+    val targetPath = resolveUserTemplatePath(dir, template.id)
+    writeTemplateFile(targetPath, template.copy(source = "user"))
     targetPath
   }
 
-  /** Deletes a user-saved template by ID (built-in templates cannot be deleted). */
+  /** Deletes a user template by ID from the user templates directory. */
   def deleteUserTemplate(id: String): Boolean = {
-    val safeFileName = sanitizeFileName(id) + ".json"
-    val targetPath = userTemplatesDirectory.resolve(safeFileName)
-    if (Files.exists(targetPath) && Files.isRegularFile(targetPath)) {
-      Files.deleteIfExists(targetPath)
-    } else {
+    if (id == null || id.trim.isEmpty) {
       false
+    } else {
+      ensureDefaultsSeeded()
+      val targetPath = resolveUserTemplatePath(userTemplatesDirectory, id)
+      if (Files.exists(targetPath) && Files.isRegularFile(targetPath)) {
+        Files.deleteIfExists(targetPath)
+      } else {
+        false
+      }
     }
   }
 
@@ -235,8 +301,10 @@ object DiagnosticTemplateRepository {
       parsed <- DiagnosticTemplateJson.fromJson(rawJson, source = "user")
       validated <- DiagnosticTemplateJson.validateTemplate(parsed)
       saved <- {
-        val safeFileName = sanitizeFileName(validated.id) + ".json"
-        val targetPath = userTemplatesDirectory.resolve(safeFileName)
+        if (!overwrite) {
+          ensureDefaultsSeeded()
+        }
+        val targetPath = resolveUserTemplatePath(userTemplatesDirectory, validated.id)
         if (!overwrite && Files.exists(targetPath)) {
           Left(s"Template '${validated.id}' already exists in user templates. Pass overwrite=true to replace it.")
         } else {
@@ -298,6 +366,31 @@ object DiagnosticTemplateRepository {
         stream.close()
       }
     }
+  }
+
+  private def resolveUserTemplatePath(dir: Path, templateId: String): Path = {
+    dir.resolve(sanitizeFileName(templateId) + ".json")
+  }
+
+  private def writeTemplateFile(targetPath: Path, template: DiagnosticTemplate): Unit = {
+    val json = DiagnosticTemplateJson.toJson(template)
+    Files.writeString(
+      targetPath,
+      json,
+      StandardCharsets.UTF_8,
+      StandardOpenOption.CREATE,
+      StandardOpenOption.TRUNCATE_EXISTING
+    )
+  }
+
+  private def writeMarkerFile(markerPath: Path): Unit = {
+    Files.writeString(
+      markerPath,
+      "seeded\n",
+      StandardCharsets.UTF_8,
+      StandardOpenOption.CREATE,
+      StandardOpenOption.TRUNCATE_EXISTING
+    )
   }
 
   private def sanitizeFileName(rawId: String): String = {

@@ -28,15 +28,15 @@ object DarkCarbonTheme : UmbrixThemeSpec {
     // Text Hierarchy
     override val textPrimary: Color = Color(0xFFDFE1E5)
     override val textSecondary: Color = Color(0xFFBCBEC4)
-    override val textMuted: Color = Color(0xFF8C909E)
-    override val textSubtle: Color = Color(0xFF6C707E)
-    override val textDimmed: Color = Color(0xFF5A5D6B)
-    override val textFaint: Color = Color(0xFF4E5157)
+    override val textMuted: Color = Color(0xFF9DA2B0)
+    override val textSubtle: Color = Color(0xFF7E8394)
+    override val textDimmed: Color = Color(0xFF6B7080)
+    override val textFaint: Color = Color(0xFF5A5E6B)
     override val textEditor: Color = Color(0xFFD4D7E1)
     override val textLink: Color = Color(0xFF4FC3F7)
 
     // Gutter Line Numbers
-    override val gutterLineNormal: Color = Color(0xFF5A5D6B)
+    override val gutterLineNormal: Color = Color(0xFF6B7080)
     override val gutterLineSelected: Color = Color(0xFF90CAF9)
     override val gutterLineActiveMatch: Color = Color(0xFF81D4FA)
     override val gutterLineMatch: Color = Color(0xFF4FC3F7)
@@ -112,6 +112,6 @@ object DarkCarbonTheme : UmbrixThemeSpec {
     override val menuBorder: Color = Color(0xFF393B40)
     override val menuItemHover: Color = Color(0xFF2E3138)
     override val menuSeparator: Color = Color(0xFF393B40)
-    override val menuShortcutText: Color = Color(0xFF8C909E)
+    override val menuShortcutText: Color = Color(0xFF9DA2B0)
     override val menuIconTint: Color = Color(0xFFBCBEC4)
 }

@@ -46,8 +46,8 @@ object HighContrastTheme : UmbrixThemeSpec {
 
     // Row Selection & Search
     override val rowSelected: Color = Color(0x4000FFFF)
-    override val rowActiveMatch: Color = Color(0x33FFFF00)
-    override val rowMatch: Color = Color(0x20FFFF00)
+    override val rowActiveMatch: Color = Color(0x55FFFF00)
+    override val rowMatch: Color = Color(0x2AFFFF00)
     override val rowFilteredMatch: Color = Color(0x20FF00FF)
     override val searchHighlightActive: Color = Color(0xFFFFFF00)
     override val searchHighlightInactive: Color = Color(0x66FFFF00)

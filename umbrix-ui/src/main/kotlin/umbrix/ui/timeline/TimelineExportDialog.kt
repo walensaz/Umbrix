@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.jewel.ui.component.DefaultButton
@@ -139,7 +138,7 @@ fun TimelineExportDialog(
                     item {
                         Text(
                             text = exportedContent,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = UmbrixTheme.editorFontFamily,
                             fontSize = 11.sp,
                             color = UmbrixTheme.colors.textSecondary
                         )

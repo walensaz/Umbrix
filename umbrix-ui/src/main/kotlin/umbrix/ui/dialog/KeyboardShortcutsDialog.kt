@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -209,7 +208,7 @@ private fun KbdKeyChip(keyText: String) {
         Text(
             text = keyText,
             fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = UmbrixTheme.editorFontFamily,
             fontWeight = FontWeight.SemiBold,
             color = UmbrixTheme.colors.textPrimary
         )

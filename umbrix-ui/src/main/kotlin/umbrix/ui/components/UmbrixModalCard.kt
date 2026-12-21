@@ -6,8 +6,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,7 +62,7 @@ import umbrix.ui.theme.UmbrixTheme
 
 /**
  * Foundation modal dialog shell providing standardized window scrimming, entrance/exit
- * scale-and-fade animation choreography, elevation dropshadows, focus containment,
+ * fade animation choreography, elevation dropshadows, focus containment,
  * Escape-to-dismiss keyboard routing, and uniform title/action layouts.
  *
  * @param title The dialog header text rendered in 16sp SemiBold.
@@ -131,17 +129,11 @@ fun UmbrixModalCard(
             )
         }
 
-        // --- 2. Elevated Card Layer with 150ms Scale/Fade Entrance ---
+        // --- 2. Elevated Card Layer with 150ms Fade Entrance (no fractional scaling to preserve text crispness) ---
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = scaleIn(
-                initialScale = 0.95f,
-                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(durationMillis = 150)),
-            exit = scaleOut(
-                targetScale = 0.95f,
-                animationSpec = tween(durationMillis = 100)
-            ) + fadeOut(animationSpec = tween(durationMillis = 100))
+            enter = fadeIn(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 100))
         ) {
             Box(
                 modifier = Modifier

@@ -79,6 +79,7 @@ fun SettingsDialog(
     var customWarnKeywords by remember { mutableStateOf(initialSettings.customWarnKeywords) }
     var maxShapedCharsPerLine by remember { mutableStateOf(initialSettings.maxShapedCharsPerLine) }
     var enableSimdAcceleration by remember { mutableStateOf(initialSettings.enableSimdAcceleration) }
+    var graphicsRenderer by remember { mutableStateOf(initialSettings.graphicsRenderer) }
     var isLatencyGapHighlightingEnabled by remember { mutableStateOf(initialSettings.isLatencyGapHighlightingEnabled) }
     var latencyGapThresholdMs by remember { mutableStateOf(initialSettings.latencyGapThresholdMs) }
     var latencyGapSevereThresholdMs by remember { mutableStateOf(initialSettings.latencyGapSevereThresholdMs) }
@@ -94,6 +95,7 @@ fun SettingsDialog(
     var viewportMode by remember { mutableStateOf(initialSettings.viewportMode) }
     var showLineNumbers by remember { mutableStateOf(initialSettings.showLineNumbers) }
     var showWhitespaceChars by remember { mutableStateOf(initialSettings.showWhitespaceChars) }
+    var statusBarShowAnomalies by remember { mutableStateOf(initialSettings.statusBarShowAnomalies) }
     var statusBarShowPosition by remember { mutableStateOf(initialSettings.statusBarShowPosition) }
     var statusBarShowDocumentStats by remember { mutableStateOf(initialSettings.statusBarShowDocumentStats) }
     var statusBarShowMode by remember { mutableStateOf(initialSettings.statusBarShowMode) }
@@ -125,6 +127,7 @@ fun SettingsDialog(
         customWarnKeywords = customWarnKeywords,
         maxShapedCharsPerLine = maxShapedCharsPerLine,
         enableSimdAcceleration = enableSimdAcceleration,
+        graphicsRenderer = graphicsRenderer,
         isLatencyGapHighlightingEnabled = isLatencyGapHighlightingEnabled,
         latencyGapThresholdMs = latencyGapThresholdMs,
         latencyGapSevereThresholdMs = latencyGapSevereThresholdMs,
@@ -138,6 +141,7 @@ fun SettingsDialog(
         viewportMode = viewportMode,
         showLineNumbers = showLineNumbers,
         showWhitespaceChars = showWhitespaceChars,
+        statusBarShowAnomalies = statusBarShowAnomalies,
         statusBarShowPosition = statusBarShowPosition,
         statusBarShowDocumentStats = statusBarShowDocumentStats,
         statusBarShowMode = statusBarShowMode,
@@ -297,6 +301,8 @@ fun SettingsDialog(
                         onShowLineNumbersChange = { showLineNumbers = it },
                         showWhitespaceChars = showWhitespaceChars,
                         onShowWhitespaceCharsChange = { showWhitespaceChars = it },
+                        statusBarShowAnomalies = statusBarShowAnomalies,
+                        onStatusBarShowAnomaliesChange = { statusBarShowAnomalies = it },
                         statusBarShowPosition = statusBarShowPosition,
                         onStatusBarShowPositionChange = { statusBarShowPosition = it },
                         statusBarShowDocumentStats = statusBarShowDocumentStats,
@@ -327,6 +333,8 @@ fun SettingsDialog(
                         onEnableSimdAccelerationChange = { enableSimdAcceleration = it },
                         maxShapedCharsPerLine = maxShapedCharsPerLine,
                         onMaxShapedCharsPerLineChange = { maxShapedCharsPerLine = it },
+                        graphicsRenderer = graphicsRenderer,
+                        onGraphicsRendererChange = { graphicsRenderer = it },
                         isLatencyGapHighlightingEnabled = isLatencyGapHighlightingEnabled,
                         onIsLatencyGapHighlightingEnabledChange = { isLatencyGapHighlightingEnabled = it },
                         latencyGapThresholdMs = latencyGapThresholdMs,
