@@ -85,7 +85,7 @@ Measured on Azul OpenJDK 25 LTS against public datasets from **[logpai/loghub](h
 ### One-Line Install
 
 #### macOS (Apple Silicon)
-Installs `Umbrix.app` to `/Applications`, clears the macOS Gatekeeper quarantine flag, and adds the `umbrix` CLI command:
+Installs `Umbrix.app` to `/Applications` (or `~/Applications` if `/Applications` is not writable), clears the macOS Gatekeeper quarantine flag, and adds the `umbrix` CLI command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/walensaz/Umbrix/master/install.sh | bash

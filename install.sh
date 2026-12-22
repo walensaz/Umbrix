@@ -2,21 +2,19 @@
 set -euo pipefail
 
 # Umbrix macOS Installer
-# Installs Umbrix.app to /Applications, clears Gatekeeper quarantine,
-# and installs an optional `umbrix` CLI wrapper.
+# Installs Umbrix.app to /Applications (or ~/Applications if not writable),
+# clears Gatekeeper quarantine, and installs an optional `umbrix` CLI wrapper.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/walensaz/Umbrix/master/install.sh | bash
 #
 # Optional environment variables:
 #   UMBRIX_VERSION      Pin a specific release tag/version (e.g. v1.2.0 or 1.2.0)
-#   UMBRIX_INSTALL_DIR  Override install directory (default: /Applications)
+#   UMBRIX_INSTALL_DIR  Override install directory (default: /Applications, fallback: ~/Applications)
 #   UMBRIX_NO_CLI       Set to 1 to skip installing the `umbrix` CLI wrapper
 
 REPO="walensaz/Umbrix"
-INSTALL_DIR="${UMBRIX_INSTALL_DIR:-/Applications}"
 APP_NAME="Umbrix.app"
-TARGET_APP="${INSTALL_DIR}/${APP_NAME}"
 
 # Colors (disabled when not attached to a TTY or when NO_COLOR is set)
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -115,15 +113,32 @@ if [ ! -d "$EXTRACTED_APP" ]; then
   error "Expected ${APP_NAME} inside ${ASSET_NAME}, but it was not found."
 fi
 
-# 6. Install to /Applications (using sudo only if target directory is not writable)
+# 6. Resolve install directory and install Umbrix.app
+# Default: /Applications if writable by the current user, otherwise ~/Applications.
+# If UMBRIX_INSTALL_DIR is explicitly set, honor it (using sudo only if needed).
 USE_SUDO=""
-if [ ! -d "$INSTALL_DIR" ]; then
-  if ! mkdir -p "$INSTALL_DIR" 2>/dev/null; then
+if [ -n "${UMBRIX_INSTALL_DIR:-}" ]; then
+  INSTALL_DIR="${UMBRIX_INSTALL_DIR}"
+  TARGET_APP="${INSTALL_DIR}/${APP_NAME}"
+  if [ ! -d "$INSTALL_DIR" ]; then
+    if ! mkdir -p "$INSTALL_DIR" 2>/dev/null; then
+      USE_SUDO="sudo"
+      sudo mkdir -p "$INSTALL_DIR"
+    fi
+  elif [ ! -w "$INSTALL_DIR" ] || { [ -e "$TARGET_APP" ] && [ ! -w "$TARGET_APP" ]; }; then
     USE_SUDO="sudo"
-    sudo mkdir -p "$INSTALL_DIR"
   fi
-elif [ ! -w "$INSTALL_DIR" ]; then
-  USE_SUDO="sudo"
+else
+  SYSTEM_APPS_DIR="/Applications"
+  USER_APPS_DIR="${HOME}/Applications"
+  if [ -d "$SYSTEM_APPS_DIR" ] && [ -w "$SYSTEM_APPS_DIR" ] && { [ ! -e "${SYSTEM_APPS_DIR}/${APP_NAME}" ] || [ -w "${SYSTEM_APPS_DIR}/${APP_NAME}" ]; }; then
+    INSTALL_DIR="$SYSTEM_APPS_DIR"
+  else
+    INSTALL_DIR="$USER_APPS_DIR"
+    warn "No write permission for ${SYSTEM_APPS_DIR}; installing to ${INSTALL_DIR} instead."
+    mkdir -p "$INSTALL_DIR"
+  fi
+  TARGET_APP="${INSTALL_DIR}/${APP_NAME}"
 fi
 
 if [ -d "$TARGET_APP" ]; then
